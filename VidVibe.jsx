@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Home, PlusSquare, User, Heart, MessageCircle, Share2, Volume2, VolumeX, Play, X, Send, Bookmark, Search } from "lucide-react";
+import { Home, PlusSquare, User, Heart, MessageCircle, Share2, Volume2, VolumeX, Play, X, Send, Bookmark, Search, Users } from "lucide-react";
 
 const CATS = ["News", "Market", "Entertainment"];
 const mk = (id, src, cat, creator, caption, likes, comments, phone = "") => ({ id, src, cat, creator, caption, likes, phone, comments, liked: false, mine: false });
@@ -265,6 +265,33 @@ const openDB = () => new Promise((ok, no) => {
   r.onerror = () => no(r.error);
 });
 
+// Demo only: real "follows you" data needs user accounts on a server.
+const FOLLOWS_YOU = ["Abebe Coffee", "Liya"];
+
+function Friends({ videos, social, toggle }) {
+  const people = [...new Set(videos.filter(v => !v.mine).map(v => v.creator))];
+  const friends = people.filter(n => FOLLOWS_YOU.includes(n) && social.follows.includes(n)).length;
+  return (
+    <div className="h-full overflow-y-auto p-5">
+      <h2 className="text-2xl font-extrabold">Friends</h2>
+      <p className="text-sm text-slate-400 mb-4">{friends} friends, {social.follows.length} following. Sample accounts.</p>
+      {people.map(n => {
+        const on = social.follows.includes(n), back = FOLLOWS_YOU.includes(n);
+        return (
+          <div key={n} className="flex items-center gap-3 py-3 border-b border-slate-700">
+            <div className="w-12 h-12 shrink-0 rounded-full bg-emerald-800 flex items-center justify-center font-bold text-amber-500">{n.charAt(0)}</div>
+            <div className="flex-1 min-w-0">
+              <p className="font-bold truncate">{n}</p>
+              {back && <p className="text-xs text-slate-400">Follows you</p>}
+            </div>
+            <button onClick={() => toggle("follows", n)} className={`px-4 py-2 rounded-full text-sm font-bold ${on ? "bg-slate-700" : "bg-amber-500 text-slate-900"}`}>{on ? (back ? "Friends" : "Following") : (back ? "Follow back" : "Follow")}</button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function VidVibe() {
   const [tab, setTab] = useState("home");
   const [videos, setVideos] = useState(SAMPLES);
@@ -319,11 +346,12 @@ export default function VidVibe() {
         {saveError && <p role="alert" className="bg-amber-500 text-slate-900 text-xs font-bold p-2 text-center">Posts can’t be saved here. They will be lost when you close the page.</p>}
         <main className="flex-1 min-h-0">
           {tab === "home" && <Feed social={social} toggle={toggle} videos={videos} filter={filter} setFilter={setFilter} update={update} toast={toast} />}
+          {tab === "friends" && <Friends videos={videos} social={social} toggle={toggle} />}
           {tab === "upload" && <Upload onAdd={add} creator={name.trim() || "Guest"} />}
           {tab === "profile" && <Profile social={social} videos={videos} name={name} setName={setName} />}
         </main>
-        <nav className="grid grid-cols-3 mx-3 mb-2 rounded-3xl bg-slate-800 border border-slate-700 shadow-2xl">
-          {[["home", "Home", Home], ["upload", "Upload", PlusSquare], ["profile", "Profile", User]].map(([key, label, Icon]) => (
+        <nav className="grid grid-cols-4 mx-3 mb-2 rounded-3xl bg-slate-800 border border-slate-700 shadow-2xl">
+          {[["home", "Home", Home], ["friends", "Friends", Users], ["upload", "Upload", PlusSquare], ["profile", "Profile", User]].map(([key, label, Icon]) => (
             <button key={key} onClick={() => setTab(key)} aria-current={tab === key ? "page" : undefined} className={`flex flex-col items-center py-2 text-xs font-bold ${tab === key ? "text-amber-500" : "text-slate-400"}`}>
               <span className={`px-4 py-1 rounded-full ${tab === key ? "bg-emerald-800" : ""}`}><Icon size={22} /></span>{label}
             </button>
