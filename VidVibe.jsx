@@ -1,3 +1,4 @@
+import * as cloud from "./cloud.js";
 import { useState, useRef, useEffect } from "react";
 import { Home, PlusSquare, User, Heart, MessageCircle, Share2, Volume2, VolumeX, Play, X, Send, Bookmark, Search, Users } from "lucide-react";
 
@@ -69,7 +70,7 @@ function Slide({ saved, onSave, following, onFollow, v, active, muted, setMuted,
 
       <div className="absolute left-0 bottom-0 right-0 pr-20 p-4 pt-16 bg-gradient-to-t from-black to-transparent pointer-events-none drop-shadow-lg">
         <span className="inline-block px-2 py-1 mb-2 rounded bg-emerald-800 text-xs font-bold">{v.cat}</span>
-        <p className="font-bold">{v.creator}{!v.mine && <button onClick={onFollow} className="pointer-events-auto ml-2 px-3 py-1 rounded-full border border-amber-500 text-xs text-amber-400">{following ? "Following" : "Follow"}</button>}</p>
+        <p className="font-bold">{v.creator}{v.uid && !v.mine && <button onClick={onFollow} className="pointer-events-auto ml-2 px-3 py-1 rounded-full border border-amber-500 text-xs text-amber-400">{following ? "Following" : "Follow"}</button>}</p>
         <p className="text-sm leading-relaxed break-words">{v.caption}</p>
         {v.phone && <p className="text-xs text-amber-400 mt-1">{v.phone}</p>}
       </div>
@@ -92,7 +93,7 @@ function Feed({ social, toggle, videos, filter, setFilter, update, toast }) {
   useEffect(() => {
     box.current.scrollTop = 0;
     const io = new IntersectionObserver(
-      es => es.forEach(e => e.isIntersecting && setActiveId(Number(e.target.dataset.id))),
+      es => es.forEach(e => e.isIntersecting && setActiveId(e.target.dataset.id)),
       { root: box.current, threshold: 0.6 }
     );
     box.current.querySelectorAll("section[data-id]").forEach(s => io.observe(s));
@@ -117,7 +118,7 @@ function Feed({ social, toggle, videos, filter, setFilter, update, toast }) {
     <div className="relative h-full">
       <div ref={box} className="h-full overflow-y-scroll snap-y snap-mandatory">
         {list.map(v => (
-          <Slide key={v.id} v={v} saved={social.saved.includes(v.id)} onSave={() => toggle("saved", v.id)} following={social.follows.includes(v.creator)} onFollow={() => toggle("follows", v.creator)} active={v.id === activeId} muted={muted} setMuted={setMuted}
+          <Slide key={v.id} v={v} saved={social.saved.includes(v.id)} onSave={() => toggle("saved", v.id)} following={social.follows.includes(v.uid)} onFollow={() => social.me ? cloud.setFollow(v.uid, !social.follows.includes(v.uid)) : cloud.login()} active={String(v.id) === activeId} muted={muted} setMuted={setMuted}
             onLike={() => update(v.id, x => ({ ...x, liked: !x.liked, likes: x.likes + (x.liked ? -1 : 1) }))}
             onComments={() => { setOpenId(v.id); setText(""); }} onShare={() => share(v)} />
         ))}
@@ -167,7 +168,7 @@ function Feed({ social, toggle, videos, filter, setFilter, update, toast }) {
 
 const EMPTY = { file: null, url: "", caption: "", cat: "News", contact: "" };
 const field = "w-full mt-2 rounded-2xl bg-slate-800 border border-slate-700 p-3 text-base focus:border-amber-500 focus:outline-none";
-const MAX_MB = 500;
+const MAX_MB = 100;
 
 function Upload({ onAdd, creator }) {
   const [f, setF] = useState(EMPTY);
@@ -187,12 +188,17 @@ function Upload({ onAdd, creator }) {
     setF(p => ({ ...p, file, kind, url: URL.createObjectURL(file) }));
   };
 
-  const submit = () => {
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (busy) return;
     if (!f.file) return setError("Choose a photo or video first.");
     const contact = f.cat === "Market" ? f.contact.trim() : "";
     const isPhone = /^\+?[\d\s-]{9,}$/.test(contact);
-    onAdd({ file: f.file, kind: f.kind, ...mk(Date.now(), f.url, f.cat, contact && !isPhone ? contact : creator, f.caption.trim(), 0, [], isPhone ? contact : ""), mine: true });
+    setBusy(true); setError("");
+    try { await onAdd({ file: f.file, kind: f.kind, ...mk(Date.now(), f.url, f.cat, contact && !isPhone ? contact : creator, f.caption.trim(), 0, [], isPhone ? contact : ""), mine: true });
     setF(EMPTY);
+    } catch (e) { setError("Upload failed: " + (e.code || e.message)); }
+    setBusy(false);
   };
 
   return (
@@ -218,7 +224,7 @@ function Upload({ onAdd, creator }) {
         </label>
       )}
       {error && <p role="alert" className="text-amber-400 text-sm">{error}</p>}
-      <button onClick={submit} className="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-900 font-extrabold shadow-lg">Post</button>
+      <button onClick={submit} className="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-900 font-extrabold shadow-lg">{busy ? "Uploading..." : "Post"}</button>
     </div>
   );
 }
@@ -230,10 +236,11 @@ function Profile({ social, videos, name, setName }) {
       <div className="flex items-center gap-4">
         <div className="w-16 h-16 shrink-0 rounded-full bg-emerald-800 flex items-center justify-center text-2xl font-bold text-amber-500">{name.charAt(0) || "?"}</div>
         <div className="min-w-0">
-          <input aria-label="Your name" value={name} onChange={e => setName(e.target.value)} className="w-full bg-transparent text-xl font-bold border-b border-slate-700" />
+          <input aria-label="Your name" value={name} readOnly className="w-full bg-transparent text-xl font-bold border-b border-slate-700" />
           <p className="text-sm text-slate-400 mt-1">Aleta Wondo</p>
         </div>
       </div>
+      <button onClick={social.me ? cloud.logout : cloud.login} className="mt-4 px-4 py-2 rounded-full border border-amber-500 text-sm font-bold">{social.me ? "Sign out" : "Sign in with Google"}</button>
       <div className="grid grid-cols-2 my-5 py-5 rounded-3xl bg-gradient-to-br from-emerald-800 to-emerald-900 shadow-xl text-center">
         <div><p className="text-2xl font-bold">{mine.length}</p><p className="text-xs">Posts</p></div>
         <div><p className="text-2xl font-bold">{mine.reduce((n, v) => n + v.likes, 0)}</p><p className="text-xs">Total likes</p></div>
@@ -251,6 +258,7 @@ function Profile({ social, videos, name, setName }) {
           <div key={v.id}>
             {v.kind === "image" ? <img src={v.src} alt={v.caption} className="w-full h-40 object-cover rounded bg-black" /> : <video src={v.src} controls playsInline preload="metadata" className="w-full h-40 object-cover rounded bg-black" />}
             <p className="text-xs truncate mt-1">{v.caption}</p>
+            <button onClick={() => cloud.removePost(v)} className="text-xs text-amber-400">Delete</button>
           </div>
         ))}
       </div>
@@ -258,33 +266,17 @@ function Profile({ social, videos, name, setName }) {
   );
 }
 
-const openDB = () => new Promise((ok, no) => {
-  const r = indexedDB.open("vidvibe", 1);
-  r.onupgradeneeded = () => r.result.createObjectStore("posts", { keyPath: "id" });
-  r.onsuccess = () => ok(r.result);
-  r.onerror = () => no(r.error);
-});
-
-// Demo only: real "follows you" data needs user accounts on a server.
-const FOLLOWS_YOU = ["Abebe Coffee", "Liya"];
-
-function Friends({ videos, social, toggle }) {
-  const people = [...new Set(videos.filter(v => !v.mine).map(v => v.creator))];
-  const friends = people.filter(n => FOLLOWS_YOU.includes(n) && social.follows.includes(n)).length;
+function Friends({ people, me, follows }) {
+  if (!me) return <div className="h-full p-6 text-center"><p className="mb-4">Sign in to find friends.</p><button onClick={cloud.login} className="px-6 py-3 rounded-full bg-amber-500 text-slate-900 font-bold">Sign in with Google</button></div>;
   return (
     <div className="h-full overflow-y-auto p-5">
-      <h2 className="text-2xl font-extrabold">Friends</h2>
-      <p className="text-sm text-slate-400 mb-4">{friends} friends, {social.follows.length} following. Sample accounts.</p>
-      {people.map(n => {
-        const on = social.follows.includes(n), back = FOLLOWS_YOU.includes(n);
+      <h2 className="text-2xl font-extrabold mb-3">Friends</h2>
+      {people.filter(p => p.uid !== me.uid).map(p => {
+        const on = follows.includes(p.uid), back = (p.following || []).includes(me.uid);
         return (
-          <div key={n} className="flex items-center gap-3 py-3 border-b border-slate-700">
-            <div className="w-12 h-12 shrink-0 rounded-full bg-emerald-800 flex items-center justify-center font-bold text-amber-500">{n.charAt(0)}</div>
-            <div className="flex-1 min-w-0">
-              <p className="font-bold truncate">{n}</p>
-              {back && <p className="text-xs text-slate-400">Follows you</p>}
-            </div>
-            <button onClick={() => toggle("follows", n)} className={`px-4 py-2 rounded-full text-sm font-bold ${on ? "bg-slate-700" : "bg-amber-500 text-slate-900"}`}>{on ? (back ? "Friends" : "Following") : (back ? "Follow back" : "Follow")}</button>
+          <div key={p.uid} className="flex items-center gap-3 py-3 border-b border-slate-700">
+            <div className="flex-1 min-w-0"><p className="font-bold truncate">{p.name}</p>{back && <p className="text-xs text-slate-400">Follows you</p>}</div>
+            <button onClick={() => cloud.setFollow(p.uid, !on)} className={`px-4 py-2 rounded-full text-sm font-bold ${on ? "bg-slate-700" : "bg-amber-500 text-slate-900"}`}>{on ? (back ? "Friends" : "Following") : (back ? "Follow back" : "Follow")}</button>
           </div>
         );
       })}
@@ -326,42 +318,29 @@ export default function VidVibe() {
   const [name, setName] = useState("Guest creator");
   const [note, setNote] = useState("");
   const toast = m => { setNote(m); setTimeout(() => setNote(""), 2500); };
-  const db = useRef(null);
-  const [saveError, setSaveError] = useState(false);
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const d = await openDB();
-        const req = d.transaction("posts").objectStore("posts").getAll();
-        req.onsuccess = () => {
-          const old = req.result.sort((a, b) => b.id - a.id).map(p => ({ ...p, src: URL.createObjectURL(p.file) }));
-          db.current = d;
-          setVideos(vs => [...vs.filter(v => v.mine), ...old, ...vs.filter(v => !v.mine)]);
-        };
-        req.onerror = () => setSaveError(true);
-        navigator.storage?.persist?.();
-      } catch { setSaveError(true); }
-    })();
-  }, []);
-
-  useEffect(() => {
-    if (!db.current) return;
-    try {
-      const t = db.current.transaction("posts", "readwrite");
-      videos.filter(v => v.mine).forEach(({ src, ...p }) => t.objectStore("posts").put(p));
-      t.onabort = () => setSaveError(true);
-    } catch { setSaveError(true); }
-  }, [videos]);
-
   const [social, setSocial] = useState(() => {
     try { return JSON.parse(localStorage.getItem("vidvibe-social")) || { saved: [], follows: [] }; }
     catch { return { saved: [], follows: [] }; }
   });
   useEffect(() => { try { localStorage.setItem("vidvibe-social", JSON.stringify(social)); } catch {} }, [social]);
   const toggle = (key, x) => setSocial(o => ({ ...o, [key]: o[key].includes(x) ? o[key].filter(y => y !== x) : [...o[key], x] }));
-  const update = (id, fn) => setVideos(vs => vs.map(v => (v.id === id ? fn(v) : v)));
-  const add = v => { setVideos(vs => [v, ...vs]); setFilter("All"); setTab("home"); toast("Posted!"); };
+  const [me, setMe] = useState(null);
+  const [posts, setPosts] = useState([]);
+  const [people, setPeople] = useState([]);
+  useEffect(() => cloud.watchUser(u => { setMe(u); if (u) setName(u.displayName || "User"); }), []);
+  useEffect(() => cloud.watchPosts(setPosts), []);
+  useEffect(() => (me ? cloud.watchPeople(setPeople) : setPeople([])), [me]);
+  const feed = [...posts.map(p => ({ ...p, mine: p.uid === me?.uid, liked: p.likedBy.includes(me?.uid), likes: p.likedBy.length, comments: p.comments.map(c => [c.who, c.what]) })), ...videos];
+  const follows = people.find(p => p.uid === me?.uid)?.following || [];
+  const update = (id, fn) => {
+    const v = feed.find(x => x.id === id);
+    if (!v.uid) return setVideos(vs => vs.map(x => (x.id === id ? fn(x) : x)));
+    if (!me) return cloud.login();
+    const next = fn(v);
+    if (next.liked !== v.liked) cloud.setLike(id, next.liked);
+    if (next.comments.length > v.comments.length) cloud.addComment(id, next.comments.at(-1)[1]);
+  };
+  const add = async v => { await cloud.publish(v); setFilter("All"); setTab("home"); toast("Posted!"); };
 
   return (
     <div lang="en" className="flex justify-center bg-black" style={{ height: "100dvh", minHeight: 560 }}>
@@ -371,13 +350,13 @@ export default function VidVibe() {
           <h1 className="text-xl font-extrabold tracking-tight">VidVibe</h1>
           <button onClick={() => setTab("live")} className="ml-auto px-3 py-1 rounded-full bg-red-600 text-xs font-extrabold">● LIVE</button>
         </header>
-        {saveError && <p role="alert" className="bg-amber-500 text-slate-900 text-xs font-bold p-2 text-center">Posts can’t be saved here. They will be lost when you close the page.</p>}
         <main className="flex-1 min-h-0">
-          {tab === "home" && <Feed social={social} toggle={toggle} videos={videos} filter={filter} setFilter={setFilter} update={update} toast={toast} />}
-          {tab === "friends" && <Friends videos={videos} social={social} toggle={toggle} />}
+          {tab === "home" && <Feed social={{ ...social, follows, me }} toggle={toggle} videos={feed} filter={filter} setFilter={setFilter} update={update} toast={toast} />}
+          {tab === "friends" && <Friends people={people} me={me} follows={follows} />}
           {tab === "live" && <Live />}
-          {tab === "upload" && <Upload onAdd={add} creator={name.trim() || "Guest"} />}
-          {tab === "profile" && <Profile social={social} videos={videos} name={name} setName={setName} />}
+          {tab === "upload" && !me && <div className="p-6 text-center"><button onClick={cloud.login} className="px-6 py-3 rounded-full bg-amber-500 text-slate-900 font-bold">Sign in with Google to post</button></div>}
+          {tab === "upload" && me && <Upload onAdd={add} creator={name.trim() || "Guest"} />}
+          {tab === "profile" && <Profile social={{ ...social, follows: people.filter(p => follows.includes(p.uid)).map(p => p.name), me }} videos={feed} name={name} setName={setName} />}
         </main>
         <nav className="grid grid-cols-4 mx-3 mb-2 rounded-3xl bg-slate-800 border border-slate-700 shadow-2xl">
           {[["home", "Home", Home], ["friends", "Friends", Users], ["upload", "Upload", PlusSquare], ["profile", "Profile", User]].map(([key, label, Icon]) => (
