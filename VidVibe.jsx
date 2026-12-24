@@ -292,6 +292,33 @@ function Friends({ videos, social, toggle }) {
   );
 }
 
+function Live() {
+  const ref = useRef(null);
+  const stream = useRef(null);
+  const alive = useRef(true);
+  const [on, setOn] = useState(false);
+  const [error, setError] = useState("");
+  const stop = () => { stream.current?.getTracks().forEach(t => t.stop()); stream.current = null; setOn(false); };
+  useEffect(() => { alive.current = true; return () => { alive.current = false; stream.current?.getTracks().forEach(t => t.stop()); }; }, []);
+  const start = async () => {
+    setError("");
+    try {
+      const m = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: true });
+      if (!alive.current || stream.current) return m.getTracks().forEach(t => t.stop());
+      stream.current = m; ref.current.srcObject = m; setOn(true);
+    } catch { setError("Couldn’t open the camera. Allow camera and microphone access, then try again."); }
+  };
+  return (
+    <div className="h-full flex flex-col p-4 gap-3">
+      <h2 className="text-2xl font-extrabold">Live</h2>
+      <video ref={ref} autoPlay muted playsInline className="flex-1 min-h-0 w-full object-cover rounded-3xl bg-black" />
+      <p className="text-xs text-slate-400 text-center">Camera preview only. Nobody else can watch yet.</p>
+      {error && <p role="alert" className="text-sm text-amber-400">{error}</p>}
+      <button onClick={on ? stop : start} className="py-3 rounded-2xl bg-amber-500 text-slate-900 font-extrabold">{on ? "Stop camera" : "Start camera"}</button>
+    </div>
+  );
+}
+
 export default function VidVibe() {
   const [tab, setTab] = useState("home");
   const [videos, setVideos] = useState(SAMPLES);
@@ -339,14 +366,16 @@ export default function VidVibe() {
   return (
     <div lang="en" className="flex justify-center bg-black" style={{ height: "100dvh", minHeight: 560 }}>
       <div className="relative flex flex-col w-full max-w-md h-full bg-slate-900 text-white">
-        <header className="flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-emerald-900 via-slate-900 to-slate-900">
+        <header className="flex items-center gap-2 px-4 py-3 bg-gradient-to-r from-emerald-900 via-slate-900 to-slate-900">
           <Logo />
           <h1 className="text-xl font-extrabold tracking-tight">VidVibe</h1>
+          <button onClick={() => setTab("live")} className="ml-auto px-3 py-1 rounded-full bg-red-600 text-xs font-extrabold">● LIVE</button>
         </header>
         {saveError && <p role="alert" className="bg-amber-500 text-slate-900 text-xs font-bold p-2 text-center">Posts can’t be saved here. They will be lost when you close the page.</p>}
         <main className="flex-1 min-h-0">
           {tab === "home" && <Feed social={social} toggle={toggle} videos={videos} filter={filter} setFilter={setFilter} update={update} toast={toast} />}
           {tab === "friends" && <Friends videos={videos} social={social} toggle={toggle} />}
+          {tab === "live" && <Live />}
           {tab === "upload" && <Upload onAdd={add} creator={name.trim() || "Guest"} />}
           {tab === "profile" && <Profile social={social} videos={videos} name={name} setName={setName} />}
         </main>
