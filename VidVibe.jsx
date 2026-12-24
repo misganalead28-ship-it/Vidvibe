@@ -1,0 +1,336 @@
+import { useState, useRef, useEffect } from "react";
+import { Home, PlusSquare, User, Heart, MessageCircle, Share2, Volume2, VolumeX, Play, X, Send, Bookmark, Search } from "lucide-react";
+
+const CATS = ["News", "Market", "Entertainment"];
+const mk = (id, src, cat, creator, caption, likes, comments, phone = "") => ({ id, src, cat, creator, caption, likes, phone, comments, liked: false, mine: false });
+
+// Sample clips are public test videos. Phone numbers are placeholders.
+const SAMPLES = [
+  mk(1, "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4", "Market", "Abebe Coffee", "Fresh Aleta Wondo coffee has reached the market ☕", 248, [["Selam", "How much per kilo?"], ["Marta", "The quality is excellent!"]], "0900000001"),
+  mk(2, "https://www.w3schools.com/html/mov_bbb.mp4", "Entertainment", "Dawit Sports", "Neighborhood football final ⚽ Who will win?", 512, [["Yonas", "Our neighborhood will be champions!"]]),
+  mk(3, "https://www.w3schools.com/html/movie.mp4", "Market", "Wondo Hotel", "Holiday buffet is ready. Book your table early 🍽️", 131, [["Helen", "Can you seat 6 people?"]], "0900000002"),
+  mk(4, "https://media.w3.org/2010/05/sintel/trailer.mp4", "News", "Aleta News", "Market day and road update for our town 📢", 89, [["Tesfaye", "Thanks for the update"]]),
+  mk(5, "https://cdn.jsdelivr.net/gh/mdn/learning-area@main/html/multimedia-and-embedding/video-and-audio-content/rabbit320.mp4", "Entertainment", "Liya", "Saturday night smiles 😄", 367, [["Nati", "😂😂"]]),
+];
+
+const Logo = () => <img src="data:image/jpeg;base64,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" alt="" width="40" height="40" className="rounded-xl" />;
+
+function Action({ label, onClick, children, text }) {
+  return (
+    <button aria-label={label} onClick={onClick} className="flex flex-col items-center gap-1 text-xs font-semibold text-white drop-shadow-lg">
+      <span className="p-3 rounded-full bg-slate-900 bg-opacity-60 border border-white border-opacity-20 shadow-lg">{children}</span>{text}
+    </button>
+  );
+}
+
+function Slide({ saved, onSave, following, onFollow, v, active, muted, setMuted, onLike, onComments, onShare }) {
+  const ref = useRef(null);
+  const [paused, setPaused] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [burst, setBurst] = useState(false);
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const tap = () => {
+    if (timer.current) {
+      clearTimeout(timer.current); timer.current = null;
+      if (!v.liked) onLike();
+      setBurst(true); setTimeout(() => setBurst(false), 700);
+    } else timer.current = setTimeout(() => { timer.current = null; if (v.kind !== "image") setPaused(x => !x); }, 260);
+  };
+
+  useEffect(() => { if (!active) setPaused(false); }, [active]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.muted = muted;
+    if (active && !paused) el.play().catch(() => setPaused(true));
+    else el.pause();
+  }, [active, paused, muted]);
+
+  return (
+    <section data-id={v.id} className="relative w-full h-full snap-start snap-always bg-black overflow-hidden">
+      {v.kind === "image" ? <img src={v.src} alt={v.caption} onClick={tap} className="w-full h-full object-contain" /> : <video ref={ref} src={v.src} loop muted playsInline preload="metadata" onError={() => setFailed(true)} onClick={tap} onTimeUpdate={e => setProgress((e.target.currentTime / e.target.duration) * 100 || 0)} className="w-full h-full object-cover" />}
+      {failed && <div className="absolute inset-0 flex items-center justify-center bg-emerald-900 p-10 text-center">This video can’t play. Check your connection or try an MP4 file.</div>}
+      {paused && !failed && <Play size={64} className="absolute top-1/2 left-1/2 -mt-8 -ml-8 pointer-events-none opacity-80" fill="white" />}
+
+      {v.kind !== "image" && <button aria-label={muted ? "Unmute" : "Mute"} onClick={() => setMuted(!muted)} className="absolute top-3 right-3 p-2 rounded-full bg-black bg-opacity-50">
+        {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
+      </button>}
+
+      {burst && <Heart size={110} fill="currentColor" className="absolute top-1/2 left-1/2 -mt-14 -ml-14 text-amber-500 animate-ping pointer-events-none" />}
+      {v.kind !== "image" && <div className="absolute bottom-0 left-0 h-1 bg-amber-500 z-10" style={{ width: progress + "%" }} />}
+      <div className="absolute right-2 bottom-4 z-10 flex flex-col gap-3 items-center">
+        <Action label="Like" onClick={onLike} text={v.likes}><Heart className={v.liked ? "text-amber-500" : ""} fill={v.liked ? "currentColor" : "none"} /></Action>
+        <Action label="Comment" onClick={onComments} text={v.comments.length}><MessageCircle /></Action>
+        <Action label="Save" onClick={onSave} text="Save"><Bookmark className={saved ? "text-amber-500" : ""} fill={saved ? "currentColor" : "none"} /></Action>
+        <Action label="Share" onClick={onShare} text="Share"><Share2 /></Action>
+      </div>
+
+      <div className="absolute left-0 bottom-0 right-0 pr-20 p-4 pt-16 bg-gradient-to-t from-black to-transparent pointer-events-none drop-shadow-lg">
+        <span className="inline-block px-2 py-1 mb-2 rounded bg-emerald-800 text-xs font-bold">{v.cat}</span>
+        <p className="font-bold">{v.creator}{!v.mine && <button onClick={onFollow} className="pointer-events-auto ml-2 px-3 py-1 rounded-full border border-amber-500 text-xs text-amber-400">{following ? "Following" : "Follow"}</button>}</p>
+        <p className="text-sm leading-relaxed break-words">{v.caption}</p>
+        {v.phone && <p className="text-xs text-amber-400 mt-1">{v.phone}</p>}
+      </div>
+    </section>
+  );
+}
+
+function Feed({ social, toggle, videos, filter, setFilter, update, toast }) {
+  const box = useRef(null);
+  const [activeId, setActiveId] = useState(null);
+  const [muted, setMuted] = useState(true);
+  const [openId, setOpenId] = useState(null);
+  const [text, setText] = useState("");
+  const [query, setQuery] = useState(null);
+  const q = (query || "").trim().toLowerCase();
+  const list = videos.filter(v => filter === "All" || v.cat === filter);
+  const open = videos.find(v => v.id === openId);
+  const ids = list.map(v => v.id).join();
+
+  useEffect(() => {
+    box.current.scrollTop = 0;
+    const io = new IntersectionObserver(
+      es => es.forEach(e => e.isIntersecting && setActiveId(Number(e.target.dataset.id))),
+      { root: box.current, threshold: 0.6 }
+    );
+    box.current.querySelectorAll("section[data-id]").forEach(s => io.observe(s));
+    return () => io.disconnect();
+  }, [ids]);
+
+  const share = async v => {
+    const msg = `${v.caption} (${v.creator}) - VidVibe`;
+    try {
+      if (navigator.share) await navigator.share({ title: "VidVibe", text: msg });
+      else { await navigator.clipboard.writeText(msg); toast("Copied"); }
+    } catch (e) { if (e.name !== "AbortError") toast("Couldn’t share"); }
+  };
+
+  const post = () => {
+    if (!text.trim()) return;
+    update(openId, v => ({ ...v, comments: [...v.comments, ["You", text.trim()]] }));
+    setText("");
+  };
+
+  return (
+    <div className="relative h-full">
+      <div ref={box} className="h-full overflow-y-scroll snap-y snap-mandatory">
+        {list.map(v => (
+          <Slide key={v.id} v={v} saved={social.saved.includes(v.id)} onSave={() => toggle("saved", v.id)} following={social.follows.includes(v.creator)} onFollow={() => toggle("follows", v.creator)} active={v.id === activeId} muted={muted} setMuted={setMuted}
+            onLike={() => update(v.id, x => ({ ...x, liked: !x.liked, likes: x.likes + (x.liked ? -1 : 1) }))}
+            onComments={() => { setOpenId(v.id); setText(""); }} onShare={() => share(v)} />
+        ))}
+        {!list.length && <p className="pt-32 text-center text-slate-300">No videos here yet. Upload the first one!</p>}
+      </div>
+
+      <button aria-label="Search" onClick={() => setQuery("")} className="absolute top-3 left-3 z-10 p-2 rounded-full bg-black bg-opacity-50"><Search size={20} /></button>
+      {query !== null && (
+        <div className="absolute inset-0 z-20 flex flex-col bg-slate-900 p-4">
+          <div className="flex gap-2">
+            <input autoFocus value={query} onChange={e => setQuery(e.target.value)} placeholder="Search creators or captions" className="flex-1 min-w-0 rounded-full bg-slate-800 px-4 py-2 text-base" />
+            <button aria-label="Close search" onClick={() => setQuery(null)}><X /></button>
+          </div>
+          <ul className="flex-1 overflow-y-auto mt-3">
+            {videos.filter(v => (v.creator + " " + v.caption).toLowerCase().includes(q)).map(v => (
+              <li key={v.id}><button className="w-full text-left py-3 border-b border-slate-700" onClick={() => { setQuery(null); box.current.querySelector(`[data-id="${v.id}"]`)?.scrollIntoView(); }}>
+                <span className="block font-bold text-amber-400">{v.creator}</span><span className="text-sm">{v.caption || "No caption"}</span>
+              </button></li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {open && (
+        <div className="absolute inset-0 z-20 flex flex-col justify-end bg-black bg-opacity-50" onClick={() => setOpenId(null)}>
+          <div className="h-2/3 flex flex-col rounded-t-3xl bg-slate-900" onClick={e => e.stopPropagation()}>
+            <div className="flex justify-between items-center p-4 border-b border-slate-700">
+              <h2 className="font-bold">Comments ({open.comments.length})</h2>
+              <button aria-label="Close" onClick={() => setOpenId(null)}><X /></button>
+            </div>
+            <ul className="flex-1 overflow-y-auto p-4 space-y-3">
+              {open.comments.map(([who, what], i) => (
+                <li key={i}><p className="text-xs font-bold text-amber-500">{who}</p><p className="text-sm break-words">{what}</p></li>
+              ))}
+              {!open.comments.length && <li className="text-slate-400 text-sm">Be the first to comment.</li>}
+            </ul>
+            <div className="flex gap-2 p-3">
+              <input value={text} onChange={e => setText(e.target.value)} onKeyDown={e => e.key === "Enter" && !e.nativeEvent.isComposing && post()} placeholder="Add a comment..." className="flex-1 min-w-0 rounded-full bg-slate-800 px-4 py-2 text-base" />
+              <button aria-label="Send" onClick={post} className="p-3 rounded-full bg-emerald-800"><Send size={18} /></button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const EMPTY = { file: null, url: "", caption: "", cat: "News", contact: "" };
+const field = "w-full mt-2 rounded-2xl bg-slate-800 border border-slate-700 p-3 text-base focus:border-amber-500 focus:outline-none";
+const MAX_MB = 500;
+
+function Upload({ onAdd, creator }) {
+  const [f, setF] = useState(EMPTY);
+  const [error, setError] = useState("");
+  const set = k => e => setF({ ...f, [k]: e.target.value });
+
+  const pick = e => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    const image = file.type.startsWith("image/") || /\.(jpe?g|png|gif|webp|bmp|avif|heic|heif)$/i.test(file.name);
+    const video = file.type.startsWith("video/") || /\.(mp4|mov|webm|m4v|3gp|3g2|mkv|avi|wmv|flv|mpe?g|ts|ogv)$/i.test(file.name);
+    if (!image && !video) return setError("Choose a photo or a video file.");
+    const kind = image ? "image" : "video";
+    if (file.size > MAX_MB * 1024 * 1024) return setError(`That file is over ${MAX_MB} MB. Choose a smaller one.`);
+    setError("");
+    setF(p => ({ ...p, file, kind, url: URL.createObjectURL(file) }));
+  };
+
+  const submit = () => {
+    if (!f.file) return setError("Choose a photo or video first.");
+    const contact = f.cat === "Market" ? f.contact.trim() : "";
+    const isPhone = /^\+?[\d\s-]{9,}$/.test(contact);
+    onAdd({ file: f.file, kind: f.kind, ...mk(Date.now(), f.url, f.cat, contact && !isPhone ? contact : creator, f.caption.trim(), 0, [], isPhone ? contact : ""), mine: true });
+    setF(EMPTY);
+  };
+
+  return (
+    <div className="h-full overflow-y-auto p-5 space-y-4">
+      <h2 className="text-2xl font-extrabold">New post</h2>
+      <label className="block cursor-pointer rounded-3xl border-2 border-dashed border-emerald-600 bg-emerald-900 bg-opacity-30 p-5 text-center">
+        <PlusSquare className="mx-auto mb-2 text-amber-500" size={36} />
+        <span className="font-bold">{f.file ? "Change file" : "Choose a photo or video"}</span>
+        <span className="block text-xs text-slate-400 mt-1 break-all">{f.file ? `${f.file.name} (${(f.file.size / 1048576).toFixed(1)} MB)` : `Up to ${MAX_MB} MB`}</span>
+        <input type="file" accept="image/*,video/*,.mp4,.mov,.webm,.m4v,.3gp,.3g2,.mkv,.avi,.wmv,.flv,.mpg,.mpeg,.ts,.ogv,.heic,.heif" onChange={pick} className="sr-only" />
+      </label>
+      {f.url && f.kind === "video" && <video key={f.url} src={f.url} controls muted playsInline onError={() => setError("This device can’t play this video format. MP4 works best.")} className="w-full h-56 rounded-2xl bg-black" />}
+      {f.url && f.kind === "image" && <img key={f.url} src={f.url} alt="Preview" onError={() => setError("This device can’t show this photo format. JPG or PNG works best.")} className="w-full h-56 object-contain rounded-2xl bg-black" />}
+      <label className="block text-sm font-semibold">Caption (optional)
+        <textarea rows="2" maxLength="140" value={f.caption} onChange={set("caption")} className={field} />
+      </label>
+      <label className="block text-sm font-semibold">Category
+        <select value={f.cat} onChange={set("cat")} className={field}>{CATS.map(c => <option key={c}>{c}</option>)}</select>
+      </label>
+      {f.cat === "Market" && (
+        <label className="block text-sm font-semibold">Phone number or business name (optional)
+          <input value={f.contact} onChange={set("contact")} placeholder="09... or business name" className={field} />
+        </label>
+      )}
+      {error && <p role="alert" className="text-amber-400 text-sm">{error}</p>}
+      <button onClick={submit} className="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-900 font-extrabold shadow-lg">Post</button>
+    </div>
+  );
+}
+
+function Profile({ social, videos, name, setName }) {
+  const mine = videos.filter(v => v.mine);
+  return (
+    <div className="h-full overflow-y-auto p-5">
+      <div className="flex items-center gap-4">
+        <div className="w-16 h-16 shrink-0 rounded-full bg-emerald-800 flex items-center justify-center text-2xl font-bold text-amber-500">{name.charAt(0) || "?"}</div>
+        <div className="min-w-0">
+          <input aria-label="Your name" value={name} onChange={e => setName(e.target.value)} className="w-full bg-transparent text-xl font-bold border-b border-slate-700" />
+          <p className="text-sm text-slate-400 mt-1">Aleta Wondo</p>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 my-5 py-5 rounded-3xl bg-gradient-to-br from-emerald-800 to-emerald-900 shadow-xl text-center">
+        <div><p className="text-2xl font-bold">{mine.length}</p><p className="text-xs">Posts</p></div>
+        <div><p className="text-2xl font-bold">{mine.reduce((n, v) => n + v.likes, 0)}</p><p className="text-xs">Total likes</p></div>
+      </div>
+      <p className="mb-4 text-sm"><b className="text-amber-500">Following {social.follows.length}</b> {social.follows.join(", ")}</p>
+      <h3 className="font-bold mb-2">Saved</h3>
+      <ul className="mb-4 text-sm space-y-1">
+        {videos.filter(v => social.saved.includes(v.id)).map(v => <li key={v.id}>{v.creator}: {v.caption}</li>)}
+        {!social.saved.length && <li className="text-slate-400">Tap Save on a post to keep it here.</li>}
+      </ul>
+      <h3 className="font-bold mb-2">My posts</h3>
+      {!mine.length && <p className="text-center text-slate-400">No uploads yet. Tap Upload to add your first post.</p>}
+      <div className="grid grid-cols-3 gap-1">
+        {mine.map(v => (
+          <div key={v.id}>
+            {v.kind === "image" ? <img src={v.src} alt={v.caption} className="w-full h-40 object-cover rounded bg-black" /> : <video src={v.src} controls playsInline preload="metadata" className="w-full h-40 object-cover rounded bg-black" />}
+            <p className="text-xs truncate mt-1">{v.caption}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const openDB = () => new Promise((ok, no) => {
+  const r = indexedDB.open("vidvibe", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("posts", { keyPath: "id" });
+  r.onsuccess = () => ok(r.result);
+  r.onerror = () => no(r.error);
+});
+
+export default function VidVibe() {
+  const [tab, setTab] = useState("home");
+  const [videos, setVideos] = useState(SAMPLES);
+  const [filter, setFilter] = useState("All");
+  const [name, setName] = useState("Guest creator");
+  const [note, setNote] = useState("");
+  const toast = m => { setNote(m); setTimeout(() => setNote(""), 2500); };
+  const db = useRef(null);
+  const [saveError, setSaveError] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const d = await openDB();
+        const req = d.transaction("posts").objectStore("posts").getAll();
+        req.onsuccess = () => {
+          const old = req.result.sort((a, b) => b.id - a.id).map(p => ({ ...p, src: URL.createObjectURL(p.file) }));
+          db.current = d;
+          setVideos(vs => [...vs.filter(v => v.mine), ...old, ...vs.filter(v => !v.mine)]);
+        };
+        req.onerror = () => setSaveError(true);
+        navigator.storage?.persist?.();
+      } catch { setSaveError(true); }
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!db.current) return;
+    try {
+      const t = db.current.transaction("posts", "readwrite");
+      videos.filter(v => v.mine).forEach(({ src, ...p }) => t.objectStore("posts").put(p));
+      t.onabort = () => setSaveError(true);
+    } catch { setSaveError(true); }
+  }, [videos]);
+
+  const [social, setSocial] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("vidvibe-social")) || { saved: [], follows: [] }; }
+    catch { return { saved: [], follows: [] }; }
+  });
+  useEffect(() => { try { localStorage.setItem("vidvibe-social", JSON.stringify(social)); } catch {} }, [social]);
+  const toggle = (key, x) => setSocial(o => ({ ...o, [key]: o[key].includes(x) ? o[key].filter(y => y !== x) : [...o[key], x] }));
+  const update = (id, fn) => setVideos(vs => vs.map(v => (v.id === id ? fn(v) : v)));
+  const add = v => { setVideos(vs => [v, ...vs]); setFilter("All"); setTab("home"); toast("Posted!"); };
+
+  return (
+    <div lang="en" className="flex justify-center bg-black" style={{ height: "100dvh", minHeight: 560 }}>
+      <div className="relative flex flex-col w-full max-w-md h-full bg-slate-900 text-white">
+        <header className="flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-emerald-900 via-slate-900 to-slate-900">
+          <Logo />
+          <h1 className="text-xl font-extrabold tracking-tight">VidVibe</h1>
+        </header>
+        {saveError && <p role="alert" className="bg-amber-500 text-slate-900 text-xs font-bold p-2 text-center">Posts can’t be saved here. They will be lost when you close the page.</p>}
+        <main className="flex-1 min-h-0">
+          {tab === "home" && <Feed social={social} toggle={toggle} videos={videos} filter={filter} setFilter={setFilter} update={update} toast={toast} />}
+          {tab === "upload" && <Upload onAdd={add} creator={name.trim() || "Guest"} />}
+          {tab === "profile" && <Profile social={social} videos={videos} name={name} setName={setName} />}
+        </main>
+        <nav className="grid grid-cols-3 mx-3 mb-2 rounded-3xl bg-slate-800 border border-slate-700 shadow-2xl">
+          {[["home", "Home", Home], ["upload", "Upload", PlusSquare], ["profile", "Profile", User]].map(([key, label, Icon]) => (
+            <button key={key} onClick={() => setTab(key)} aria-current={tab === key ? "page" : undefined} className={`flex flex-col items-center py-2 text-xs font-bold ${tab === key ? "text-amber-500" : "text-slate-400"}`}>
+              <span className={`px-4 py-1 rounded-full ${tab === key ? "bg-emerald-800" : ""}`}><Icon size={22} /></span>{label}
+            </button>
+          ))}
+        </nav>
+        {note && <div role="status" className="absolute bottom-20 left-1/2 transform -translate-x-1/2 z-30 whitespace-nowrap rounded-full bg-emerald-800 px-4 py-2 text-sm">{note}</div>}
+      </div>
+    </div>
+  );
+}
