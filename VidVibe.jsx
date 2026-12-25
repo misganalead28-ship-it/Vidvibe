@@ -1,7 +1,7 @@
 import { TRACKS, trackUrl } from "./music.js";
 import * as cloud from "./cloud.js";
 import { useState, useRef, useEffect } from "react";
-import { Home, PlusSquare, User, Heart, MessageCircle, Share2, Volume2, VolumeX, Play, X, Send, Bookmark, Search, Users, Inbox } from "lucide-react";
+import { Home, PlusSquare, User, Heart, MessageCircle, Share2, Volume2, VolumeX, Play, X, Send, Bookmark, Search, Users, Inbox, Pencil } from "lucide-react";
 
 const CATS = ["News", "Market", "Entertainment"];
 const mk = (id, src, cat, creator, caption, likes, comments, phone = "") => ({ id, src, cat, creator, caption, likes, phone, comments, liked: false, mine: false });
@@ -176,7 +176,7 @@ function Feed({ query, setQuery, social, toggle, videos, filter, setFilter, upda
             <button aria-label="Close search" onClick={() => setQuery(null)}><X /></button>
           </div>
           <ul className="flex-1 overflow-y-auto mt-3">
-            {videos.filter(v => (v.creator + " " + v.caption).toLowerCase().includes(q)).map(v => (
+            {videos.filter(v => (v.creator + " " + (v.username || "") + " " + v.caption).toLowerCase().includes(q)).map(v => (
               <li key={v.id}><button className="w-full text-left py-3 border-b border-slate-700" onClick={() => { setQuery(null); box.current.querySelector(`[data-id="${v.id}"]`)?.scrollIntoView(); }}>
                 <span className="block font-bold text-amber-400">{v.creator}</span><span className="text-sm">{v.caption || "No caption"}</span>
               </button></li>
@@ -313,17 +313,70 @@ function Upload({ onAdd, creator }) {
   );
 }
 
+function EditProfile({ profile, people, me, onClose }) {
+  const [d, setD] = useState({ name: profile.name || "", username: profile.username || "", bio: profile.bio || "", link: profile.link || "", photo: profile.photo || "", background: profile.background || "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const url = `${location.origin}/?u=${d.username}`;
+  const set = k => e => setD({ ...d, [k]: k === "username" ? e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, "") : e.target.value });
+  const image = k => async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    setBusy(true); setError("");
+    try { const src = await cloud.uploadImage(file); setD(o => ({ ...o, [k]: src })); }
+    catch (x) { setError(x.message); }
+    setBusy(false);
+  };
+  const save = async () => {
+    if (!d.name.trim()) return setError("Enter your name.");
+    if (d.username && people.some(p => p.uid !== me.uid && p.username === d.username)) return setError("That username is taken.");
+    const link = d.link.trim();
+    setBusy(true);
+    try { await cloud.saveProfile({ ...d, name: d.name.trim(), link: link && !/^https?:\/\//i.test(link) ? "https://" + link : link }); onClose(); }
+    catch (x) { setError(x.code || x.message); setBusy(false); }
+  };
+  return (
+    <div className="h-full overflow-y-auto p-5 space-y-3">
+      <div className="flex justify-between items-center">
+        <button aria-label="Back" onClick={onClose} className="text-3xl">‹</button>
+        <label className="px-4 py-2 rounded-full bg-slate-800 text-sm font-bold">{d.background ? "Change background" : "Add background"}<input type="file" accept="image/*" onChange={image("background")} className="sr-only" /></label>
+      </div>
+      {d.background && <img src={d.background} alt="" className="w-full h-24 object-cover rounded-2xl" />}
+      <label className="block text-center font-bold">
+        {d.photo ? <img src={d.photo} alt="" referrerPolicy="no-referrer" className="w-28 h-28 mx-auto rounded-full object-cover" /> : <span className="block w-28 h-28 mx-auto rounded-full bg-slate-800" />}
+        Change photo<input type="file" accept="image/*" onChange={image("photo")} className="sr-only" />
+      </label>
+      {[["name", "Name", 40], ["username", "Username", 24], ["bio", "Bio", 150], ["link", "Links", 200]].map(([k, label, max]) => (
+        <label key={k} className="block text-sm font-semibold">{label}
+          <input aria-label={label} maxLength={max} value={d[k]} onChange={set(k)} placeholder={k === "bio" ? "Who you are or what your account is about" : k === "link" ? "Add link" : ""} className={field} />
+        </label>
+      ))}
+      {d.username && <button onClick={() => navigator.clipboard?.writeText(url)} className="text-sm break-all">{url} ⧉</button>}
+      {error && <p role="alert" className="text-amber-400 text-sm">{error}</p>}
+      <button onClick={save} disabled={busy} className="w-full py-3 rounded-2xl bg-amber-500 text-slate-900 font-extrabold">{busy ? "Please wait..." : "Save"}</button>
+    </div>
+  );
+}
+
 function Profile({ social, videos, name, setName }) {
   const mine = videos.filter(v => v.mine);
+  const [editing, setEditing] = useState(false);
+  if (editing) return <EditProfile profile={social.profile} people={social.people} me={social.me} onClose={() => setEditing(false)} />;
   return (
     <div className="h-full overflow-y-auto p-5">
+      {social.profile.background && <img src={social.profile.background} alt="" className="w-full h-28 object-cover rounded-3xl mb-3" />}
       <div className="flex items-center gap-4">
-        <div className="w-16 h-16 shrink-0 rounded-full bg-emerald-800 flex items-center justify-center text-2xl font-bold text-amber-500">{name.charAt(0) || "?"}</div>
-        <div className="min-w-0">
-          <input aria-label="Your name" value={name} readOnly className="w-full bg-transparent text-xl font-bold border-b border-slate-700" />
-          <p className="text-sm text-slate-400 mt-1">Aleta Wondo</p>
+        <div className="w-16 h-16 shrink-0 rounded-full overflow-hidden bg-emerald-800 flex items-center justify-center text-2xl font-bold text-white">
+          {social.profile.photo ? <img src={social.profile.photo} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" /> : name.charAt(0)}
         </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-xl font-bold truncate">{social.profile.name || name}</p>
+          {social.profile.username && <p className="text-sm text-slate-400">@{social.profile.username}</p>}
+        </div>
+        {social.me && <button aria-label="Edit profile" onClick={() => setEditing(true)} className="p-3 rounded-full bg-slate-800"><Pencil size={20} /></button>}
       </div>
+      {social.profile.bio && <p className="mt-3 text-sm break-words">{social.profile.bio}</p>}
+      {/^https?:\/\//.test(social.profile.link || "") && <a href={social.profile.link} target="_blank" rel="noopener noreferrer" className="block text-sm underline break-all">{social.profile.link}</a>}
       <button onClick={social.me ? cloud.logout : cloud.login} className="mt-4 px-4 py-2 rounded-full border border-amber-500 text-sm font-bold">{social.me ? "Sign out" : "Sign in with Google"}</button>
       <div className="grid grid-cols-2 my-5 py-5 rounded-3xl bg-gradient-to-br from-emerald-800 to-emerald-900 shadow-xl text-center">
         <div><p className="text-2xl font-bold">{mine.length}</p><p className="text-xs">Posts</p></div>
@@ -434,7 +487,7 @@ export default function VidVibe() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [sending === null]);
-  const [query, setQuery] = useState(null);
+  const [query, setQuery] = useState(() => new URLSearchParams(location.search).get("u"));
   const [isLive, setIsLive] = useState(false);
   const [me, setMe] = useState(null);
   const [posts, setPosts] = useState([]);
@@ -442,7 +495,8 @@ export default function VidVibe() {
   useEffect(() => cloud.watchUser(u => { setMe(u); if (u) setName(u.displayName || "User"); }), []);
   useEffect(() => cloud.watchPosts(setPosts), []);
   useEffect(() => (me ? cloud.watchPeople(setPeople) : setPeople([])), [me]);
-  const feed = [...posts.map(p => ({ ...p, mine: p.uid === me?.uid, liked: p.likedBy.includes(me?.uid), likes: p.likedBy.length, comments: p.comments.map(c => [c.who, c.what]) })), ...videos];
+  const profile = people.find(p => p.uid === me?.uid) || {};
+  const feed = [...posts.map(p => { const who = people.find(x => x.uid === p.uid) || {}; return { ...p, creator: who.name || p.creator, photo: who.photo || p.photo, username: who.username || p.username, mine: p.uid === me?.uid, liked: p.likedBy.includes(me?.uid), likes: p.likedBy.length, comments: p.comments.map(c => [c.who, c.what]) }; }), ...videos];
   const follows = people.find(p => p.uid === me?.uid)?.following || [];
   const update = (id, fn) => {
     const v = feed.find(x => x.id === id);
@@ -454,7 +508,7 @@ export default function VidVibe() {
   };
   const add = v => {
     setSending(0); setFilter("All"); setTab("home");
-    cloud.publish(v, setSending).then(() => toast("Posted!")).catch(e => alert("Upload failed: " + (e.code || e.message))).finally(() => setSending(null));
+    cloud.publish({ ...v, profile }, setSending).then(() => toast("Posted!")).catch(e => alert("Upload failed: " + (e.code || e.message))).finally(() => setSending(null));
   };
 
   return (
@@ -475,7 +529,7 @@ export default function VidVibe() {
           {tab === "upload" && !me && <div className="p-6 text-center"><button onClick={cloud.login} className="px-6 py-3 rounded-full bg-amber-500 text-slate-900 font-bold">Sign in with Google to post</button></div>}
           {tab === "upload" && me && sending !== null && <p className="p-6 text-center">Your post is still uploading.</p>}
           {tab === "upload" && me && sending === null && <Upload onAdd={add} creator={name.trim() || "Guest"} />}
-          {tab === "profile" && <Profile social={{ ...social, follows: people.filter(p => follows.includes(p.uid)).map(p => p.name), me }} videos={feed} name={name} setName={setName} />}
+          {tab === "profile" && <Profile social={{ ...social, follows: people.filter(p => follows.includes(p.uid)).map(p => p.name), me, profile, people }} videos={feed} name={name} setName={setName} />}
         </main>
         <nav className="grid grid-cols-5 items-end mx-3 mb-2 rounded-3xl bg-slate-800 border border-slate-700 shadow-2xl">
           {[["home", "Home", Home], ["friends", "Friends", Users], ["upload", "Upload", PlusSquare], ["inbox", "Inbox", Inbox], ["profile", "Profile", User]].map(([key, label, Icon]) => (

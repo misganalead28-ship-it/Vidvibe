@@ -1,6 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "firebase/auth";
-import { getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, limit, arrayUnion, arrayRemove } from "firebase/firestore";
+import { getFirestore, collection, doc, setDoc, getDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, limit, arrayUnion, arrayRemove } from "firebase/firestore";
 
 const app = initializeApp({ apiKey: "AIzaSyAvoofHzzLMGjBbuHEG3HW5MLBXumJXzgk", authDomain: "edir-payment-system.firebaseapp.com", projectId: "edir-payment-system", storageBucket: "edir-payment-system.firebasestorage.app", messagingSenderId: "820155991547", appId: "1:820155991547:web:a67dba45c6134c975e775e" });
 const auth = getAuth(app), db = getFirestore(app);
@@ -9,7 +9,10 @@ const fail = e => alert("VidVibe: " + (e.code || e.message));
 export const login = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(fail);
 export const logout = () => signOut(auth);
 export const watchUser = cb => onAuthStateChanged(auth, u => {
-  if (u) setDoc(doc(db, "users", u.uid), { name: u.displayName || "User", photo: u.photoURL || "" }, { merge: true }).catch(fail);
+  if (u) getDoc(doc(db, "users", u.uid)).then(d => {
+    const old = d.data() || {};
+    return setDoc(doc(db, "users", u.uid), { name: old.name || u.displayName || "User", photo: old.photo ?? (u.photoURL || "") }, { merge: true });
+  }).catch(fail);
   cb(u);
 });
 export const watchPosts = cb => onSnapshot(query(collection(db, "posts"), orderBy("created", "desc"), limit(50)), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), fail);
@@ -53,9 +56,11 @@ export async function publish(v, onProgress) {
   // Ask Cloudinary for a phone-friendly format (MP4 H.264 or JPG).
   const format = v.kind === "image" ? "f_jpg,q_auto" : "f_mp4,vc_h264,q_auto";
   const src = out.secure_url.replace("/upload/", `/upload/${format}/`);
-  await setDoc(doc(db, "posts", id), { uid: me.uid, creator: me.displayName || "User", src, kind: v.kind, filter: v.filter || "none", start: v.start || 0, end: v.end || 0, speed: v.speed || 1, text: v.text || "", photo: me.photoURL || "", music, mute: !!v.mute, cat: v.cat, caption: v.caption, phone: v.phone, likedBy: [], comments: [], created: Date.now() });
+  await setDoc(doc(db, "posts", id), { uid: me.uid, creator: v.profile?.name || me.displayName || "User", username: v.profile?.username || "", src, kind: v.kind, filter: v.filter || "none", start: v.start || 0, end: v.end || 0, speed: v.speed || 1, text: v.text || "", photo: v.profile?.photo || me.photoURL || "", music, mute: !!v.mute, cat: v.cat, caption: v.caption, phone: v.phone, likedBy: [], comments: [], created: Date.now() });
 }
 export const setLike = (id, on) => updateDoc(doc(db, "posts", id), { likedBy: (on ? arrayUnion : arrayRemove)(auth.currentUser.uid) }).catch(fail);
 export const addComment = (id, what) => updateDoc(doc(db, "posts", id), { comments: arrayUnion({ who: auth.currentUser.displayName || "User", what, at: Date.now() }) }).catch(fail);
 export const setFollow = (uid, on) => setDoc(doc(db, "users", auth.currentUser.uid), { following: (on ? arrayUnion : arrayRemove)(uid) }, { merge: true }).catch(fail);
 export const removePost = v => deleteDoc(doc(db, "posts", v.id)).catch(fail);
+export const saveProfile = data => setDoc(doc(db, "users", auth.currentUser.uid), data, { merge: true });
+export const uploadImage = async file => (await send(await shrink(file), () => {})).secure_url;
