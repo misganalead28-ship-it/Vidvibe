@@ -24,7 +24,7 @@ function Action({ label, onClick, children, text }) {
   );
 }
 
-function Slide({ saved, onSave, following, onFollow, v, active, muted, setMuted, onLike, onComments, onShare }) {
+function Slide({ onTag, saved, onSave, following, onFollow, v, active, muted, setMuted, onLike, onComments, onShare }) {
   const ref = useRef(null);
   const [paused, setPaused] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -60,7 +60,7 @@ function Slide({ saved, onSave, following, onFollow, v, active, muted, setMuted,
 
   return (
     <section data-id={v.id} className="relative w-full h-full snap-start snap-always bg-black overflow-hidden">
-      {v.kind === "image" ? <img src={v.src} alt={v.caption} onClick={tap} className="w-full h-full object-contain" /> : <video ref={ref} src={v.src} loop playsInline preload="metadata" onError={() => setFailed(true)} onClick={tap} onTimeUpdate={e => setProgress((e.target.currentTime / e.target.duration) * 100 || 0)} className="w-full h-full object-cover" />}
+      {v.kind === "image" ? <img src={v.src} alt={v.caption} onClick={tap} className="w-full h-full object-contain" style={{ filter: v.filter }} /> : <video ref={ref} src={v.src} loop playsInline preload="metadata" onError={() => setFailed(true)} onClick={tap} onTimeUpdate={e => setProgress((e.target.currentTime / e.target.duration) * 100 || 0)} className="w-full h-full object-cover" style={{ filter: v.filter }} />}
       {failed && <div className="absolute inset-0 flex items-center justify-center bg-emerald-900 p-10 text-center">This video can’t play. Check your connection or try an MP4 file.</div>}
       {paused && !failed && <Play size={64} className="absolute top-1/2 left-1/2 -mt-8 -ml-8 pointer-events-none opacity-80" fill="white" />}
 
@@ -76,7 +76,7 @@ function Slide({ saved, onSave, following, onFollow, v, active, muted, setMuted,
       <div className="absolute left-0 bottom-0 right-0 pr-20 p-4 pt-16 bg-gradient-to-t from-black to-transparent pointer-events-none drop-shadow-lg">
         <span className="inline-block px-2 py-1 mb-2 rounded bg-emerald-800 text-xs font-bold">{v.cat}</span>
         <p className="font-bold">{v.creator}{v.uid && !v.mine && <button onClick={onFollow} className="pointer-events-auto ml-2 px-3 py-1 rounded-full border border-amber-500 text-xs text-amber-400">{following ? "Following" : "Follow"}</button>}</p>
-        <p className="text-sm leading-relaxed break-words">{v.caption}</p>
+        <p className="text-sm leading-relaxed break-words">{v.caption.split(/(#[\p{L}\p{M}\p{N}_]+)/u).map((part, i) => i % 2 ? <button key={i} onClick={() => onTag(part)} className="pointer-events-auto font-bold text-amber-400">{part}</button> : part)}</p>
         {v.phone && <p className="text-xs text-amber-400 mt-1">{v.phone}</p>}
       </div>
     </section>
@@ -90,7 +90,16 @@ function Feed({ query, setQuery, social, toggle, videos, filter, setFilter, upda
   const [openId, setOpenId] = useState(null);
   const [text, setText] = useState("");
   const q = (query || "").trim().toLowerCase();
-  const list = videos.filter(v => filter === "All" || v.cat === filter);
+  const [mode, setMode] = useState("foryou");
+  // Simple ranking: your newest post, followed creators, categories you like, then popularity.
+  const [ranked, setRanked] = useState([]);
+  const allIds = videos.map(v => v.id).join();
+  useEffect(() => {
+    const liked = new Set(videos.filter(v => v.liked).map(v => v.cat));
+    const score = v => (v.mine && Date.now() - v.created < 600000 ? 1e9 : 0) + (social.follows.includes(v.uid) ? 1000 : 0) + (liked.has(v.cat) ? 200 : 0) + v.likes;
+    setRanked([...videos].sort((a, b) => score(b) - score(a)).map(v => v.id));
+  }, [allIds]);
+  const list = ranked.map(id => videos.find(v => v.id === id)).filter(v => v && (mode !== "following" || social.follows.includes(v.uid)));
   const open = videos.find(v => v.id === openId);
   const ids = list.map(v => v.id).join();
 
@@ -122,12 +131,30 @@ function Feed({ query, setQuery, social, toggle, videos, filter, setFilter, upda
     <div className="relative h-full">
       <div ref={box} className="h-full overflow-y-scroll snap-y snap-mandatory">
         {list.map(v => (
-          <Slide key={v.id} v={v} saved={social.saved.includes(v.id)} onSave={() => toggle("saved", v.id)} following={social.follows.includes(v.uid)} onFollow={() => social.me ? cloud.setFollow(v.uid, !social.follows.includes(v.uid)) : cloud.login()} active={String(v.id) === activeId} muted={muted} setMuted={setMuted}
+          <Slide key={v.id} v={v} saved={social.saved.includes(v.id)} onSave={() => toggle("saved", v.id)} following={social.follows.includes(v.uid)} onFollow={() => social.me ? cloud.setFollow(v.uid, !social.follows.includes(v.uid)) : cloud.login()} active={mode !== "shop" && String(v.id) === activeId} onTag={setQuery} muted={muted} setMuted={setMuted}
             onLike={() => update(v.id, x => ({ ...x, liked: !x.liked, likes: x.likes + (x.liked ? -1 : 1) }))}
             onComments={() => { setOpenId(v.id); setText(""); }} onShare={() => share(v)} />
         ))}
-        {!list.length && <p className="pt-32 text-center text-slate-300">No videos here yet. Upload the first one!</p>}
+        {!list.length && <p className="pt-32 text-center text-slate-300">{mode === "following" ? "Follow people to see their posts here." : "No videos here yet. Upload the first one!"}</p>}
       </div>
+      <div className="absolute top-3 inset-x-0 z-10 flex justify-center gap-2 pointer-events-none">
+        {[["following", "Following"], ["foryou", "For You"], ["shop", "Shop"]].map(([k, label]) => (
+          <button key={k} onClick={() => setMode(k)} className={`pointer-events-auto px-3 py-1 rounded-full text-sm font-bold ${mode === k ? "bg-amber-500 text-slate-900" : "glass text-white"}`}>{label}</button>
+        ))}
+      </div>
+      {mode === "shop" && (
+        <div className="absolute inset-0 overflow-y-auto bg-slate-900 p-3 pt-14">
+          <h2 className="text-xl font-extrabold mb-3">VidVibe Shop</h2>
+          <div className="grid grid-cols-2 gap-3">
+            {videos.filter(v => v.cat === "Market").map(v => (
+              <div key={v.id} className="rounded-2xl bg-slate-800 overflow-hidden">
+                {v.kind === "image" ? <img src={v.src} alt="" className="w-full h-40 object-cover" /> : <video src={v.src} controls playsInline preload="metadata" className="w-full h-40 object-cover bg-black" />}
+                <div className="p-2 text-sm"><p className="font-bold truncate">{v.creator}</p><p className="break-words">{v.caption}</p><p className="text-amber-400 select-all">{v.phone}</p></div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {query !== null && (
         <div className="absolute inset-0 z-20 flex flex-col bg-slate-900 p-4">
           <div className="flex gap-2">
@@ -168,7 +195,7 @@ function Feed({ query, setQuery, social, toggle, videos, filter, setFilter, upda
   );
 }
 
-const EMPTY = { file: null, url: "", caption: "", cat: "News", contact: "" };
+const EMPTY = { filter: "none", file: null, url: "", caption: "", cat: "News", contact: "" };
 const field = "w-full mt-2 rounded-2xl bg-slate-800 border border-slate-700 p-3 text-base focus:border-amber-500 focus:outline-none";
 const MAX_MB = 100;
 
@@ -197,7 +224,7 @@ function Upload({ onAdd, creator }) {
     const contact = f.cat === "Market" ? f.contact.trim() : "";
     const isPhone = /^\+?[\d\s-]{9,}$/.test(contact);
     setBusy(true); setError("");
-    try { await onAdd({ file: f.file, kind: f.kind, ...mk(Date.now(), f.url, f.cat, contact && !isPhone ? contact : creator, f.caption.trim(), 0, [], isPhone ? contact : ""), mine: true });
+    try { await onAdd({ filter: f.filter, file: f.file, kind: f.kind, ...mk(Date.now(), f.url, f.cat, contact && !isPhone ? contact : creator, f.caption.trim(), 0, [], isPhone ? contact : ""), mine: true });
     setF(EMPTY);
     } catch (e) { setError("Upload failed: " + (e.code || e.message)); }
     setBusy(false);
@@ -212,9 +239,16 @@ function Upload({ onAdd, creator }) {
         <span className="block text-xs text-slate-400 mt-1 break-all">{f.file ? `${f.file.name} (${(f.file.size / 1048576).toFixed(1)} MB)` : `Up to ${MAX_MB} MB`}</span>
         <input type="file" accept="image/*,video/*,.mp4,.mov,.webm,.m4v,.3gp,.3g2,.mkv,.avi,.wmv,.flv,.mpg,.mpeg,.ts,.ogv,.heic,.heif" onChange={pick} className="sr-only" />
       </label>
-      {f.url && f.kind === "video" && <video key={f.url} src={f.url} controls playsInline onError={() => setError("This device can’t play this video format. MP4 works best.")} className="w-full h-56 rounded-2xl bg-black" />}
-      {f.url && f.kind === "image" && <img key={f.url} src={f.url} alt="Preview" onError={() => setError("This device can’t show this photo format. JPG or PNG works best.")} className="w-full h-56 object-contain rounded-2xl bg-black" />}
-      <label className="block text-sm font-semibold">Caption (optional)
+      {f.url && f.kind === "video" && <video key={f.url} src={f.url} controls playsInline onError={() => setError("This device can’t play this video format. MP4 works best.")} style={{ filter: f.filter }} className="w-full h-56 rounded-2xl bg-black" />}
+      {f.url && f.kind === "image" && <img key={f.url} src={f.url} alt="Preview" onError={() => setError("This device can’t show this photo format. JPG or PNG works best.")} style={{ filter: f.filter }} className="w-full h-56 object-contain rounded-2xl bg-black" />}
+      {f.url && (
+        <div className="flex gap-2 overflow-x-auto">
+          {[["none", "Original"], ["grayscale(1)", "B&W"], ["sepia(0.6)", "Warm"], ["saturate(1.8)", "Vivid"], ["brightness(1.2)", "Bright"]].map(([css, label]) => (
+            <button key={label} onClick={() => setF({ ...f, filter: css })} className={`px-3 py-2 rounded-full text-sm ${f.filter === css ? "bg-amber-500 text-slate-900 font-bold" : "bg-slate-800"}`}>{label}</button>
+          ))}
+        </div>
+      )}
+      <label className="block text-sm font-semibold">Caption and #hashtags (optional)
         <textarea rows="2" maxLength="140" value={f.caption} onChange={set("caption")} className={field} />
       </label>
       <label className="block text-sm font-semibold">Category
