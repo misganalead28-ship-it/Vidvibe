@@ -18,7 +18,7 @@ function Action({ label, onClick, children, text }) {
   );
 }
 
-function Slide({ onTag, saved, onSave, following, onFollow, v, active, muted, setMuted, onLike, onComments, onShare }) {
+function Slide({ onProfile, onTag, saved, onSave, following, onFollow, v, active, muted, setMuted, onLike, onComments, onShare }) {
   const ref = useRef(null);
   const [paused, setPaused] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -76,7 +76,7 @@ function Slide({ onTag, saved, onSave, following, onFollow, v, active, muted, se
       {v.kind !== "image" && <div className="absolute bottom-0 left-0 h-1 bg-amber-500 z-10" style={{ width: progress + "%" }} />}
       <div className="absolute right-2 bottom-4 z-10 flex flex-col gap-3 items-center">
         <div className="relative mb-2">
-          <div className="w-12 h-12 rounded-full overflow-hidden border-2 border-white bg-emerald-800 flex items-center justify-center font-bold text-white shadow-lg">
+          <div role="button" aria-label={"Open profile of " + v.creator} onClick={() => v.uid && onProfile(v.uid)} className="cursor-pointer w-12 h-12 rounded-full overflow-hidden border-2 border-white bg-emerald-800 flex items-center justify-center font-bold text-white shadow-lg">
             {v.photo ? <img src={v.photo} alt={v.creator} referrerPolicy="no-referrer" className="w-full h-full object-cover" /> : v.creator.charAt(0)}
           </div>
           {v.uid && !v.mine && !following && <button aria-label={"Follow " + v.creator} onClick={onFollow} className="absolute -bottom-2 left-1/2 -ml-3 w-6 h-6 rounded-full bg-red-600 text-white text-lg font-bold leading-none flex items-center justify-center">+</button>}
@@ -97,7 +97,7 @@ function Slide({ onTag, saved, onSave, following, onFollow, v, active, muted, se
   );
 }
 
-function Feed({ query, setQuery, social, toggle, videos, filter, setFilter, update, toast }) {
+function Feed({ onProfile, query, setQuery, social, toggle, videos, filter, setFilter, update, toast }) {
   const box = useRef(null);
   const [activeId, setActiveId] = useState(null);
   const [muted, setMuted] = useState(true);
@@ -145,7 +145,7 @@ function Feed({ query, setQuery, social, toggle, videos, filter, setFilter, upda
     <div className="relative h-full">
       <div ref={box} className="h-full overflow-y-scroll snap-y snap-mandatory">
         {list.map(v => (
-          <Slide key={v.id} v={v} saved={social.saved.includes(v.id)} onSave={() => toggle("saved", v.id)} following={social.follows.includes(v.uid)} onFollow={() => social.me ? cloud.setFollow(v.uid, !social.follows.includes(v.uid)) : cloud.login()} active={mode !== "shop" && String(v.id) === activeId} onTag={setQuery} muted={muted} setMuted={setMuted}
+          <Slide key={v.id} v={v} saved={social.saved.includes(v.id)} onSave={() => toggle("saved", v.id)} following={social.follows.includes(v.uid)} onFollow={() => social.me ? cloud.setFollow(v.uid, !social.follows.includes(v.uid)) : cloud.login()} active={mode !== "shop" && String(v.id) === activeId} onTag={setQuery} onProfile={onProfile} muted={muted} setMuted={setMuted}
             onLike={() => update(v.id, x => ({ ...x, liked: !x.liked, likes: x.likes + (x.liked ? -1 : 1) }))}
             onComments={() => { setOpenId(v.id); setText(""); }} onShare={() => share(v)} />
         ))}
@@ -358,6 +358,53 @@ function EditProfile({ profile, people, me, onClose }) {
   );
 }
 
+function UserPage({ uid, me, people, posts, onChat, onBack }) {
+  const p = people.find(x => x.uid === uid) || {};
+  const theirs = posts.filter(v => v.uid === uid);
+  const name = p.name || theirs[0]?.creator || "User";
+  const follows = (people.find(x => x.uid === me.uid)?.following || []).includes(uid);
+  const stats = [["Followers", people.filter(x => (x.following || []).includes(uid)).length], ["Following", (p.following || []).length], ["Likes", theirs.reduce((n, v) => n + v.likedBy.length, 0)]];
+  return (
+    <div className="h-full overflow-y-auto p-5 text-center">
+      <button aria-label="Back" onClick={onBack} className="block text-3xl">‹</button>
+      {p.photo ? <img src={p.photo} alt="" referrerPolicy="no-referrer" className="w-24 h-24 mx-auto rounded-full object-cover" /> : <div className="w-24 h-24 mx-auto rounded-full bg-emerald-800 text-white flex items-center justify-center text-3xl font-bold">{name.charAt(0)}</div>}
+      <h2 className="text-xl font-extrabold mt-2">{name}</h2>
+      {p.username && <p className="text-sm text-slate-400">@{p.username}</p>}
+      <div className="grid grid-cols-3 my-3">{stats.map(([label, n]) => <div key={label}><p className="text-xl font-bold">{n}</p><p className="text-xs text-slate-400">{label}</p></div>)}</div>
+      {uid !== me.uid && <div className="flex gap-2 justify-center">
+        <button onClick={() => cloud.setFollow(uid, !follows)} className={`px-6 py-2 rounded-full font-bold ${follows ? "bg-slate-800" : "bg-amber-500 text-slate-900"}`}>{follows ? "Following" : "Follow"}</button>
+        <button onClick={onChat} className="px-6 py-2 rounded-full font-bold bg-slate-800">Message</button>
+      </div>}
+      {p.bio && <p className="mt-3 text-sm break-words">{p.bio}</p>}
+      <div className="grid grid-cols-3 gap-1 mt-4">
+        {theirs.map(v => v.kind === "image" ? <img key={v.id} src={v.src} alt={v.caption} className="w-full h-40 object-cover rounded" style={{ filter: v.filter }} /> : <video key={v.id} src={v.src + "#t=" + (v.start || 0.1)} controls playsInline preload="metadata" className="w-full h-40 object-cover rounded bg-black" style={{ filter: v.filter }} />)}
+      </div>
+      {!theirs.length && <p className="text-slate-400 mt-4">No posts yet.</p>}
+    </div>
+  );
+}
+
+function Chat({ uid, me, people, messages, onBack }) {
+  const [text, setText] = useState("");
+  const list = messages.filter(m => m.members.includes(uid));
+  const end = useRef(null);
+  useEffect(() => { end.current?.scrollIntoView(); }, [list.length]);
+  const send = () => { if (text.trim()) { cloud.sendMessage(uid, text.trim()); setText(""); } };
+  return (
+    <div className="h-full flex flex-col">
+      <div className="flex items-center gap-3 p-3 border-b border-slate-700"><button aria-label="Back" onClick={onBack} className="text-3xl">‹</button><b>{people.find(p => p.uid === uid)?.name || "User"}</b></div>
+      <div className="flex-1 overflow-y-auto p-3 space-y-2">
+        {list.map(m => <div key={m.id} className={`flex ${m.from === me.uid ? "justify-end" : ""}`}><p className={`px-3 py-2 rounded-2xl text-sm break-words max-w-xs ${m.from === me.uid ? "bg-amber-500 text-slate-900" : "bg-slate-800"}`}>{m.text}</p></div>)}
+        <div ref={end} />
+      </div>
+      <div className="flex gap-2 p-3">
+        <input value={text} maxLength="500" onChange={e => setText(e.target.value)} onKeyDown={e => e.key === "Enter" && !e.nativeEvent.isComposing && send()} placeholder="Message..." className="flex-1 min-w-0 rounded-full bg-slate-800 px-4 py-2 text-base" />
+        <button aria-label="Send message" onClick={send} className="p-3 rounded-full bg-emerald-800 text-white"><Send size={18} /></button>
+      </div>
+    </div>
+  );
+}
+
 function Profile({ social, videos, name, setName }) {
   const mine = videos.filter(v => v.mine);
   const [editing, setEditing] = useState(false);
@@ -449,7 +496,7 @@ function Live({ onState }) {
   );
 }
 
-function InboxView({ me, posts, people }) {
+function InboxView({ messages, onChat, me, posts, people }) {
   if (!me) return <div className="h-full p-6 text-center"><button onClick={cloud.login} className="px-6 py-3 rounded-full bg-amber-500 text-slate-900 font-bold">Sign in to see your inbox</button></div>;
   const nameOf = id => people.find(p => p.uid === id)?.name || "Someone";
   const mine = posts.filter(p => p.uid === me.uid);
@@ -461,8 +508,11 @@ function InboxView({ me, posts, people }) {
   return (
     <div className="h-full overflow-y-auto p-5">
       <h2 className="text-2xl font-extrabold mb-3">Inbox</h2>
+      {[...new Map(messages.map(m => [m.members.find(x => x !== me.uid) || me.uid, m]))].sort((a, b) => b[1].at - a[1].at).map(([id, m]) => (
+        <button key={id} onClick={() => onChat(id)} className="block w-full text-left py-3 border-b border-slate-700"><b className="block">{nameOf(id)}</b><span className="block text-sm text-slate-400 truncate">{m.text}</span></button>
+      ))}
       {items.map(([key, who, what]) => <p key={key} className="py-3 border-b border-slate-700 text-sm break-words"><b className="text-amber-400">{who}</b> {what}</p>)}
-      {!items.length && <p className="text-slate-400">New followers, likes and comments will appear here.</p>}
+      {!items.length && !messages.length && <p className="text-slate-400">New followers, likes and comments will appear here.</p>}
     </div>
   );
 }
@@ -489,12 +539,17 @@ export default function VidVibe() {
   }, [sending === null]);
   const [query, setQuery] = useState(() => new URLSearchParams(location.search).get("u"));
   const [isLive, setIsLive] = useState(false);
+  const [view, setView] = useState(null);
+  const [chat, setChat] = useState(null);
+  const [messages, setMessages] = useState([]);
   const [me, setMe] = useState(null);
   const [posts, setPosts] = useState([]);
   const [people, setPeople] = useState([]);
   useEffect(() => cloud.watchUser(u => { setMe(u); if (u) setName(u.displayName || "User"); }), []);
   useEffect(() => cloud.watchPosts(setPosts), []);
   useEffect(() => (me ? cloud.watchPeople(setPeople) : setPeople([])), [me]);
+  useEffect(() => { setMessages([]); if (me) return cloud.watchMessages(me.uid, setMessages); }, [me]);
+  useEffect(() => { setView(null); setChat(null); }, [tab, query, me]);
   const profile = people.find(p => p.uid === me?.uid) || {};
   const feed = [...posts.map(p => { const who = people.find(x => x.uid === p.uid) || {}; return { ...p, creator: who.name || p.creator, photo: who.photo || p.photo, username: who.username || p.username, mine: p.uid === me?.uid, liked: p.likedBy.includes(me?.uid), likes: p.likedBy.length, comments: p.comments.map(c => [c.who, c.what]) }; }), ...videos];
   const follows = people.find(p => p.uid === me?.uid)?.following || [];
@@ -522,18 +577,22 @@ export default function VidVibe() {
         </header>
         {sending !== null && <div role="status" className="relative bg-emerald-800 text-center text-xs font-bold py-1"><div className="absolute inset-y-0 left-0 bg-emerald-600" style={{ width: sending + "%" }} /><span className="relative">{sending < 100 ? `Uploading ${sending}%. Keep the app open.` : "Finishing..."}</span></div>}
         <main className="flex-1 min-h-0">
-          {tab === "home" && <Feed query={query} setQuery={setQuery} social={{ ...social, follows, me }} toggle={toggle} videos={feed} filter={filter} setFilter={setFilter} update={update} toast={toast} />}
-          {tab === "inbox" && <InboxView me={me} posts={posts} people={people} />}
+          {me && chat ? <Chat uid={chat} me={me} people={people} messages={messages} onBack={() => setChat(null)} />
+            : me && view ? <UserPage uid={view} me={me} people={people} posts={posts} onChat={() => setChat(view)} onBack={() => setView(null)} />
+            : <>
+          {tab === "home" && <Feed onProfile={id => (me ? setView(id) : cloud.login())} query={query} setQuery={setQuery} social={{ ...social, follows, me }} toggle={toggle} videos={feed} filter={filter} setFilter={setFilter} update={update} toast={toast} />}
+          {tab === "inbox" && <InboxView messages={messages} onChat={setChat} me={me} posts={posts} people={people} />}
           {tab === "friends" && <Friends people={people} me={me} follows={follows} />}
           {tab === "live" && <Live onState={setIsLive} />}
           {tab === "upload" && !me && <div className="p-6 text-center"><button onClick={cloud.login} className="px-6 py-3 rounded-full bg-amber-500 text-slate-900 font-bold">Sign in with Google to post</button></div>}
           {tab === "upload" && me && sending !== null && <p className="p-6 text-center">Your post is still uploading.</p>}
           {tab === "upload" && me && sending === null && <Upload onAdd={add} creator={name.trim() || "Guest"} />}
           {tab === "profile" && <Profile social={{ ...social, follows: people.filter(p => follows.includes(p.uid)).map(p => p.name), me, profile, people }} videos={feed} name={name} setName={setName} />}
+        </>}
         </main>
         <nav className="grid grid-cols-5 items-end mx-3 mb-2 rounded-3xl bg-slate-800 border border-slate-700 shadow-2xl">
           {[["home", "Home", Home], ["friends", "Friends", Users], ["upload", "Upload", PlusSquare], ["inbox", "Inbox", Inbox], ["profile", "Profile", User]].map(([key, label, Icon]) => (
-            <button key={key} aria-label={label} onClick={() => setTab(key)} aria-current={tab === key ? "page" : undefined} className={`flex flex-col items-center py-2 text-xs font-bold ${tab === key ? "text-amber-500" : "text-slate-400"}`}>
+            <button key={key} aria-label={label} onClick={() => { setTab(key); setView(null); setChat(null); }} aria-current={tab === key ? "page" : undefined} className={`flex flex-col items-center py-2 text-xs font-bold ${tab === key ? "text-amber-500" : "text-slate-400"}`}>
               {key === "upload" ? <span className="upload-btn"><Icon size={22} color="#fff" /></span> : <span className={`px-3 py-1 rounded-full ${tab === key ? "bg-emerald-800" : ""}`}><Icon size={22} /></span>}{key !== "upload" && label}
             </button>
           ))}

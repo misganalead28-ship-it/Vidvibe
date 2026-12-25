@@ -1,6 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "firebase/auth";
-import { getFirestore, collection, doc, setDoc, getDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, limit, arrayUnion, arrayRemove } from "firebase/firestore";
+import { getFirestore, collection, doc, setDoc, getDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, limit, where, addDoc, arrayUnion, arrayRemove } from "firebase/firestore";
 
 const app = initializeApp({ apiKey: "AIzaSyAvoofHzzLMGjBbuHEG3HW5MLBXumJXzgk", authDomain: "edir-payment-system.firebaseapp.com", projectId: "edir-payment-system", storageBucket: "edir-payment-system.firebasestorage.app", messagingSenderId: "820155991547", appId: "1:820155991547:web:a67dba45c6134c975e775e" });
 const auth = getAuth(app), db = getFirestore(app);
@@ -15,7 +15,7 @@ export const watchUser = cb => onAuthStateChanged(auth, u => {
   }).catch(fail);
   cb(u);
 });
-export const watchPosts = cb => onSnapshot(query(collection(db, "posts"), orderBy("created", "desc"), limit(50)), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), fail);
+export const watchPosts = cb => onSnapshot(query(collection(db, "posts"), orderBy("created", "desc"), limit(200)), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), fail);
 export const watchPeople = cb => onSnapshot(collection(db, "users"), s => cb(s.docs.map(d => ({ uid: d.id, ...d.data() }))), fail);
 const CLOUDINARY = "https://api.cloudinary.com/v1_1/f6lrerbz/auto/upload";
 
@@ -64,3 +64,5 @@ export const setFollow = (uid, on) => setDoc(doc(db, "users", auth.currentUser.u
 export const removePost = v => deleteDoc(doc(db, "posts", v.id)).catch(fail);
 export const saveProfile = data => setDoc(doc(db, "users", auth.currentUser.uid), data, { merge: true });
 export const uploadImage = async file => (await send(await shrink(file), () => {})).secure_url;
+export const watchMessages = (uid, cb) => onSnapshot(query(collection(db, "messages"), where("members", "array-contains", uid)), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.at - b.at)), fail);
+export const sendMessage = (to, text) => addDoc(collection(db, "messages"), { members: [auth.currentUser.uid, to], from: auth.currentUser.uid, text, at: Date.now() }).catch(fail);
