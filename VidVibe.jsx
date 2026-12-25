@@ -33,7 +33,7 @@ function TextLayer({ text, look }) {
   );
 }
 
-function Slide({ onProfile, onTag, saved, onSave, following, onFollow, v, active, muted, setMuted, onLike, onComments, onShare }) {
+function Slide({ near, onProfile, onTag, saved, onSave, following, onFollow, v, active, muted, setMuted, onLike, onComments, onShare }) {
   const ref = useRef(null);
   const [paused, setPaused] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -75,8 +75,8 @@ function Slide({ onProfile, onTag, saved, onSave, following, onFollow, v, active
   }, [active, paused]);
 
   return (
-    <section data-id={v.id} className="relative w-full h-full snap-start snap-always bg-black overflow-hidden">
-      {v.kind === "image" ? <img src={v.src} alt={v.caption} onClick={tap} className="w-full h-full object-contain" style={{ filter: v.filter }} /> : <video ref={ref} src={v.src} loop playsInline preload="metadata" onError={() => setFailed(true)} onClick={tap} onLoadedMetadata={e => { e.target.playbackRate = v.speed || 1; e.target.currentTime = v.start || 0; }} onPlay={e => { e.target.playbackRate = v.speed || 1; }} onTimeUpdate={e => {
+    <section data-id={v.id} className="relative w-full h-full snap-start bg-black overflow-hidden">
+      {v.kind === "image" ? <img src={v.src} alt={v.caption} onClick={tap} className="w-full h-full object-contain" style={{ filter: v.filter }} /> : <video ref={ref} src={v.src} loop playsInline preload={near ? "auto" : "metadata"} onError={() => setFailed(true)} onClick={tap} onLoadedMetadata={e => { e.target.playbackRate = v.speed || 1; e.target.currentTime = v.start || 0; }} onPlay={e => { e.target.playbackRate = v.speed || 1; }} onTimeUpdate={e => {
         const el = e.target, a = v.start || 0, b = v.end || el.duration;
         if (v.end && el.currentTime >= b) el.currentTime = a;
         if (el.currentTime < a - 0.5) el.currentTime = a;
@@ -88,7 +88,10 @@ function Slide({ onProfile, onTag, saved, onSave, following, onFollow, v, active
       {paused && !failed && <Play size={64} className="absolute top-1/2 left-1/2 -mt-8 -ml-8 pointer-events-none opacity-80" fill="white" />}
 
       {burst && <Heart size={110} fill="currentColor" className="absolute top-1/2 left-1/2 -mt-14 -ml-14 text-red-500 animate-ping pointer-events-none" />}
-      {v.kind !== "image" && <div className="absolute bottom-0 left-0 h-1 bg-amber-500 z-10" style={{ width: progress + "%" }} />}
+      {v.kind !== "image" && <input type="range" aria-label="Seek" min="0" max="100" step="0.1" value={progress} onChange={e => {
+        const el = ref.current, a = v.start || 0, b = v.end || el.duration, pct = +e.target.value;
+        if (Number.isFinite(b)) { el.currentTime = a + ((b - a) * pct) / 100; setProgress(pct); }
+      }} className="absolute bottom-0 inset-x-0 w-full h-4 z-20" style={{ accentColor: "#d4af67" }} />}
       <div className="absolute right-2 bottom-4 z-10 flex flex-col gap-3 items-center">
         <div className="relative mb-2">
           <div role="button" aria-label={"Open profile of " + v.creator} onClick={() => v.uid && onProfile(v.uid)} className="cursor-pointer w-12 h-12 rounded-full overflow-hidden border-2 border-white bg-emerald-800 flex items-center justify-center font-bold text-white shadow-lg">
@@ -159,7 +162,7 @@ function Feed({ onProfile, query, setQuery, social, toggle, videos, filter, setF
     <div className="relative h-full">
       <div ref={box} className="h-full overflow-y-scroll snap-y snap-mandatory">
         {list.map(v => (
-          <Slide key={v.id} v={v} saved={social.saved.includes(v.id)} onSave={() => toggle("saved", v.id)} following={social.follows.includes(v.uid)} onFollow={() => social.me ? cloud.setFollow(v.uid, !social.follows.includes(v.uid)) : cloud.login()} active={mode !== "shop" && String(v.id) === activeId} onTag={setQuery} onProfile={onProfile} muted={muted} setMuted={setMuted}
+          <Slide key={v.id} v={v} saved={social.saved.includes(v.id)} onSave={() => toggle("saved", v.id)} following={social.follows.includes(v.uid)} onFollow={() => social.me ? cloud.setFollow(v.uid, !social.follows.includes(v.uid)) : cloud.login()} active={mode !== "shop" && String(v.id) === activeId} onTag={setQuery} onProfile={onProfile} near={Math.abs(list.findIndex(x => x.id === v.id) - Math.max(0, list.findIndex(x => String(x.id) === activeId))) <= 1} muted={muted} setMuted={setMuted}
             onLike={() => update(v.id, x => ({ ...x, liked: !x.liked, likes: x.likes + (x.liked ? -1 : 1) }))}
             onComments={() => { setOpenId(v.id); setText(""); }} onShare={() => share(v)} />
         ))}
@@ -181,6 +184,13 @@ function Feed({ onProfile, query, setQuery, social, toggle, videos, filter, setF
               </div>
             ))}
           </div>
+        </div>
+      )}
+      {mode !== "shop" && list.length > 1 && (
+        <div className="absolute left-2 top-1/2 -mt-12 z-10 flex flex-col gap-3">
+          {[["Previous post", -1, "▲"], ["Next post", 1, "▼"]].map(([label, step, icon]) => (
+            <button key={label} aria-label={label} onClick={() => box.current.scrollBy({ top: step * box.current.clientHeight, behavior: "smooth" })} className="w-9 h-9 rounded-full glass text-white text-xs">{icon}</button>
+          ))}
         </div>
       )}
       {query !== null && (
