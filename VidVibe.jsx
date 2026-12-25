@@ -18,6 +18,21 @@ function Action({ label, onClick, children, text }) {
   );
 }
 
+const FONTS = { Modern: "Outfit, sans-serif", Amharic: "'Noto Serif Ethiopic', serif", Classic: "'Abyssinica SIL', serif", Script: "Pacifico, cursive", Poster: "'Bebas Neue', Impact, sans-serif", Fancy: "Lobster, cursive", Typewriter: "monospace" };
+const COLORS = ["#ffffff", "#000000", "#ff2d55", "#ffd400", "#d4af67", "#3f8cff", "#8b3dff"];
+const LOOK = { font: "Modern", color: "#ffffff", back: "none", place: "25%", size: 28, effect: "shadow" };
+const EFFECTS = { shadow: "0 2px 8px rgba(0,0,0,.8)", neon: "0 0 6px #fff, 0 0 16px #ff2d75, 0 0 28px #8b3dff", outline: "-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000", plain: "none" };
+
+function TextLayer({ text, look }) {
+  if (!text) return null;
+  const t = { ...LOOK, ...look };
+  return (
+    <div className="absolute inset-x-4 text-center pointer-events-none" style={{ top: t.place }}>
+      <span className="inline-block px-3 py-1 rounded-xl font-bold break-words whitespace-pre-wrap max-w-full" style={{ fontFamily: FONTS[t.font], color: t.color, background: t.back === "none" ? "transparent" : t.back, fontSize: t.size, textShadow: EFFECTS[t.effect] }}>{text}</span>
+    </div>
+  );
+}
+
 function Slide({ onProfile, onTag, saved, onSave, following, onFollow, v, active, muted, setMuted, onLike, onComments, onShare }) {
   const ref = useRef(null);
   const [paused, setPaused] = useState(false);
@@ -67,7 +82,7 @@ function Slide({ onProfile, onTag, saved, onSave, following, onFollow, v, active
         if (el.currentTime < a - 0.5) el.currentTime = a;
         setProgress(((el.currentTime - a) / (b - a)) * 100 || 0);
       }} className="w-full h-full object-cover" style={{ filter: v.filter }} />}
-      {v.text && <p className="absolute top-1/4 inset-x-4 text-center text-2xl font-extrabold text-white drop-shadow-lg pointer-events-none break-words">{v.text}</p>}
+      <TextLayer text={v.text} look={v.textStyle} />
       {v.music && <audio ref={audio} src={trackUrl(v.music)} loop preload="none" />}
       {failed && <div className="absolute inset-0 flex items-center justify-center bg-emerald-900 p-10 text-center">This video can’t play. Check your connection or try an MP4 file.</div>}
       {paused && !failed && <Play size={64} className="absolute top-1/2 left-1/2 -mt-8 -ml-8 pointer-events-none opacity-80" fill="white" />}
@@ -88,7 +103,6 @@ function Slide({ onProfile, onTag, saved, onSave, following, onFollow, v, active
       </div>
 
       <div className="absolute left-0 bottom-0 right-0 pr-20 p-4 pt-16 bg-gradient-to-t from-black to-transparent pointer-events-none drop-shadow-lg">
-        <span className="inline-block px-2 py-1 mb-2 rounded bg-emerald-800 text-xs font-bold">{v.cat}</span>
         <p className="font-bold">{v.creator}</p>
         <p className="text-sm leading-relaxed break-words">{v.caption.split(/(#[\p{L}\p{M}\p{N}_]+)/u).map((part, i) => i % 2 ? <button key={i} onClick={() => onTag(part)} className="pointer-events-auto font-bold text-amber-400">{part}</button> : part)}</p>
         {v.phone && <p className="text-xs text-amber-400 mt-1">{v.phone}</p>}
@@ -209,7 +223,7 @@ function Feed({ onProfile, query, setQuery, social, toggle, videos, filter, setF
   );
 }
 
-const EMPTY = { duration: 0, start: 0, end: 0, speed: 1, text: "", music: "", musicFile: null, mute: false, filter: "none", file: null, url: "", caption: "", cat: "News", contact: "" };
+const EMPTY = { textStyle: {}, duration: 0, start: 0, end: 0, speed: 1, text: "", music: "", musicFile: null, mute: false, filter: "none", file: null, url: "", caption: "", cat: "News", contact: "" };
 const field = "w-full mt-2 rounded-2xl bg-slate-800 border border-slate-700 p-3 text-base focus:border-amber-500 focus:outline-none";
 const MAX_MB = 100;
 
@@ -239,12 +253,14 @@ function Upload({ onAdd, creator }) {
     const contact = f.cat === "Market" ? f.contact.trim() : "";
     const isPhone = /^\+?[\d\s-]{9,}$/.test(contact);
     setBusy(true); setError("");
-    try { await onAdd({ start: f.start, end: f.end < f.duration ? f.end : 0, speed: f.speed, text: f.text.trim(), music: f.music === "own" ? "" : f.music, musicFile: f.musicFile, mute: f.mute, filter: f.filter, file: f.file, kind: f.kind, ...mk(Date.now(), f.url, f.cat, contact && !isPhone ? contact : creator, f.caption.trim(), 0, [], isPhone ? contact : ""), mine: true });
+    try { await onAdd({ textStyle: f.textStyle, start: f.start, end: f.end < f.duration ? f.end : 0, speed: f.speed, text: f.text.trim(), music: f.music === "own" ? "" : f.music, musicFile: f.musicFile, mute: f.mute, filter: f.filter, file: f.file, kind: f.kind, ...mk(Date.now(), f.url, f.cat, contact && !isPhone ? contact : creator, f.caption.trim(), 0, [], isPhone ? contact : ""), mine: true });
     setF(EMPTY);
     } catch (e) { setError("Upload failed: " + (e.code || e.message)); }
     setBusy(false);
   };
 
+  const look = { ...LOOK, ...f.textStyle };
+  const style = (key, value) => setF(p => ({ ...p, textStyle: { ...LOOK, ...p.textStyle, [key]: value } }));
   return (
     <div className="h-full overflow-y-auto p-5 space-y-4">
       <h2 className="text-2xl font-extrabold">New post</h2>
@@ -254,11 +270,14 @@ function Upload({ onAdd, creator }) {
         <span className="block text-xs text-slate-400 mt-1 break-all">{f.file ? `${f.file.name} (${(f.file.size / 1048576).toFixed(1)} MB)` : `Up to ${MAX_MB} MB`}</span>
         <input type="file" accept="image/*,video/*,.mp4,.mov,.webm,.m4v,.3gp,.3g2,.mkv,.avi,.wmv,.flv,.mpg,.mpeg,.ts,.ogv,.heic,.heif" onChange={pick} className="sr-only" />
       </label>
+      <div className="relative">
       {f.url && f.kind === "video" && <video key={f.url} src={f.url} controls playsInline muted={f.mute} onLoadedMetadata={e => { const t = e.target.duration; if (Number.isFinite(t)) setF(p => ({ ...p, duration: t, end: t })); e.target.playbackRate = f.speed; }} onPlay={e => { e.target.playbackRate = f.speed; if (e.target.currentTime < f.start || e.target.currentTime >= f.end) e.target.currentTime = f.start; }} onTimeUpdate={e => { if (f.end && e.target.currentTime >= f.end) e.target.pause(); }} onError={() => setError("This device can’t play this video format. MP4 works best.")} style={{ filter: f.filter }} className="w-full h-56 rounded-2xl bg-black" />}
       {f.url && f.kind === "image" && <img key={f.url} src={f.url} alt="Preview" onError={() => setError("This device can’t show this photo format. JPG or PNG works best.")} style={{ filter: f.filter }} className="w-full h-56 object-contain rounded-2xl bg-black" />}
+        {f.url && <TextLayer text={f.text} look={f.textStyle} />}
+      </div>
       {f.url && (
         <div className="flex gap-2 overflow-x-auto">
-          {[["none", "Original"], ["grayscale(1)", "B&W"], ["sepia(0.6)", "Warm"], ["saturate(1.8)", "Vivid"], ["brightness(1.2)", "Bright"], ["hue-rotate(15deg) saturate(1.2)", "Cool"], ["sepia(0.4) contrast(1.2) saturate(0.8)", "Vintage"], ["contrast(1.4)", "Contrast"], ["contrast(1.15) saturate(1.35) brightness(0.95)", "Film"], ["brightness(1.15) contrast(0.85) saturate(1.2)", "Dreamy"], ["grayscale(1) contrast(1.4)", "Noir"]].map(([css, label]) => (
+          {[["none", "Original"], ["grayscale(1)", "B&W"], ["sepia(0.6)", "Warm"], ["saturate(1.8)", "Vivid"], ["brightness(1.2)", "Bright"], ["hue-rotate(15deg) saturate(1.2)", "Cool"], ["sepia(0.4) contrast(1.2) saturate(0.8)", "Vintage"], ["contrast(1.4)", "Contrast"], ["contrast(1.15) saturate(1.35) brightness(0.95)", "Film"], ["brightness(1.15) contrast(0.85) saturate(1.2)", "Dreamy"], ["grayscale(1) contrast(1.4)", "Noir"], ["sepia(0.3) saturate(1.6) brightness(1.05)", "Golden"], ["hue-rotate(-15deg) saturate(1.3)", "Rose"], ["hue-rotate(30deg) brightness(1.05)", "Ocean"], ["saturate(0.6) contrast(1.1)", "Matte"], ["brightness(0.8) contrast(1.25)", "Night"], ["saturate(2.2) contrast(1.1)", "Pop"], ["sepia(1)", "Sepia"]].map(([css, label]) => (
             <button key={label} onClick={() => setF({ ...f, filter: css })} className={`px-3 py-2 rounded-full text-sm ${f.filter === css ? "bg-amber-500 text-slate-900 font-bold" : "bg-slate-800"}`}>{label}</button>
           ))}
         </div>
@@ -277,9 +296,19 @@ function Upload({ onAdd, creator }) {
           {f.kind === "video" && <label className="block">Speed
             <select value={f.speed} onChange={e => setF({ ...f, speed: +e.target.value })} className={field}>{[0.5, 1, 1.5, 2].map(x => <option key={x} value={x}>{x}x</option>)}</select>
           </label>}
-          <label className="block">Text on screen
-            <input maxLength="60" value={f.text} onChange={set("text")} className={field} />
+          <label className="block font-bold">Write on your post
+            <textarea rows="2" maxLength="120" value={f.text} onChange={set("text")} className={field} />
           </label>
+          {f.text && <>
+            <div className="flex gap-2 overflow-x-auto">{Object.keys(FONTS).map(k => <button key={k} onClick={() => style("font", k)} style={{ fontFamily: FONTS[k] }} className={`px-3 py-1 rounded-full whitespace-nowrap ${look.font === k ? "bg-amber-500 text-slate-900 font-bold" : "bg-slate-900"}`}>{k}</button>)}</div>
+            <div className="flex gap-2 items-center">Color {COLORS.map(c => <button key={c} aria-label={"Text color " + c} onClick={() => style("color", c)} className={`w-7 h-7 rounded-full border-2 ${look.color === c ? "border-amber-500" : "border-slate-700"}`} style={{ background: c }} />)}</div>
+            {[["back", "Background", [["none", "None"], ["rgba(0,0,0,.6)", "Dark"], ["rgba(255,255,255,.85)", "Light"], ["#d4af67", "Gold"], ["#ff2d55", "Red"]]], ["effect", "Effect", [["shadow", "Shadow"], ["neon", "Neon"], ["outline", "Outline"], ["plain", "Plain"]]], ["place", "Position", [["12%", "Top"], ["40%", "Middle"], ["60%", "Bottom"]]]].map(([key, title, options]) => (
+              <div key={key} className="flex gap-2 items-center overflow-x-auto">{title} {options.map(([value, label]) => <button key={value} onClick={() => style(key, value)} className={`px-3 py-1 rounded-full whitespace-nowrap ${look[key] === value ? "bg-amber-500 text-slate-900 font-bold" : "bg-slate-900"}`}>{label}</button>)}</div>
+            ))}
+            <label className="block">Size
+              <input type="range" min="16" max="56" value={look.size} onChange={e => style("size", +e.target.value)} className="w-full" />
+            </label>
+          </>}
         </div>
       )}
       <div className="space-y-2">
@@ -299,8 +328,8 @@ function Upload({ onAdd, creator }) {
       <label className="block text-sm font-semibold">Caption and #hashtags (optional)
         <textarea rows="2" maxLength="140" value={f.caption} onChange={set("caption")} className={field} />
       </label>
-      <label className="block text-sm font-semibold">Category
-        <select value={f.cat} onChange={set("cat")} className={field}>{CATS.map(c => <option key={c}>{c}</option>)}</select>
+      <label className="flex items-center gap-2 text-sm font-semibold">
+        <input type="checkbox" checked={f.cat === "Market"} onChange={e => setF({ ...f, cat: e.target.checked ? "Market" : "News" })} /> Sell this in VidVibe Shop
       </label>
       {f.cat === "Market" && (
         <label className="block text-sm font-semibold">Phone number or business name (optional)
