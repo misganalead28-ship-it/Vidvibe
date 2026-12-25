@@ -1,3 +1,4 @@
+import { TRACKS, trackUrl } from "./music.js";
 import * as cloud from "./cloud.js";
 import { useState, useRef, useEffect } from "react";
 import { Home, PlusSquare, User, Heart, MessageCircle, Share2, Volume2, VolumeX, Play, X, Send, Bookmark, Search, Users, Inbox } from "lucide-react";
@@ -36,24 +37,32 @@ function Slide({ onTag, saved, onSave, following, onFollow, v, active, muted, se
 
   useEffect(() => { if (!active) setPaused(false); }, [active]);
   const silent = useRef(false);
+  const audio = useRef(null);
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (!active || paused) return el.pause();
-    el.muted = false;
-    // Browsers may block sound until the first touch.
-    el.play().catch(() => {
-      silent.current = true; el.muted = true;
-      el.play().catch(() => setPaused(true));
-    });
-    const unmute = e => { el.muted = false; if (e.target !== el) silent.current = false; };
+    const el = ref.current, song = audio.current;
+    if (!active || paused) { el?.pause(); song?.pause(); return; }
+    if (el) {
+      el.muted = !!v.mute;
+      // Browsers may block sound until the first touch.
+      el.play().catch(() => {
+        silent.current = true; el.muted = true;
+        el.play().catch(() => setPaused(true));
+      });
+    }
+    song?.play().catch(() => {});
+    const unmute = e => {
+      if (el) el.muted = !!v.mute;
+      song?.play().catch(() => {});
+      if (e.target !== el) silent.current = false;
+    };
     window.addEventListener("pointerdown", unmute);
-    return () => window.removeEventListener("pointerdown", unmute);
+    return () => { window.removeEventListener("pointerdown", unmute); song?.pause(); };
   }, [active, paused]);
 
   return (
     <section data-id={v.id} className="relative w-full h-full snap-start snap-always bg-black overflow-hidden">
       {v.kind === "image" ? <img src={v.src} alt={v.caption} onClick={tap} className="w-full h-full object-contain" style={{ filter: v.filter }} /> : <video ref={ref} src={v.src} loop playsInline preload="metadata" onError={() => setFailed(true)} onClick={tap} onTimeUpdate={e => setProgress((e.target.currentTime / e.target.duration) * 100 || 0)} className="w-full h-full object-cover" style={{ filter: v.filter }} />}
+      {v.music && <audio ref={audio} src={trackUrl(v.music)} loop preload="none" />}
       {failed && <div className="absolute inset-0 flex items-center justify-center bg-emerald-900 p-10 text-center">This video can’t play. Check your connection or try an MP4 file.</div>}
       {paused && !failed && <Play size={64} className="absolute top-1/2 left-1/2 -mt-8 -ml-8 pointer-events-none opacity-80" fill="white" />}
 
@@ -188,7 +197,7 @@ function Feed({ query, setQuery, social, toggle, videos, filter, setFilter, upda
   );
 }
 
-const EMPTY = { filter: "none", file: null, url: "", caption: "", cat: "News", contact: "" };
+const EMPTY = { music: "", musicFile: null, mute: false, filter: "none", file: null, url: "", caption: "", cat: "News", contact: "" };
 const field = "w-full mt-2 rounded-2xl bg-slate-800 border border-slate-700 p-3 text-base focus:border-amber-500 focus:outline-none";
 const MAX_MB = 100;
 
@@ -214,10 +223,11 @@ function Upload({ onAdd, creator }) {
   const submit = async () => {
     if (busy) return;
     if (!f.file) return setError("Choose a photo or video first.");
+    if (f.music === "own" && !(f.musicFile && f.musicFile.size <= 10 * 1024 * 1024)) return setError("Choose an audio file under 10 MB.");
     const contact = f.cat === "Market" ? f.contact.trim() : "";
     const isPhone = /^\+?[\d\s-]{9,}$/.test(contact);
     setBusy(true); setError("");
-    try { await onAdd({ filter: f.filter, file: f.file, kind: f.kind, ...mk(Date.now(), f.url, f.cat, contact && !isPhone ? contact : creator, f.caption.trim(), 0, [], isPhone ? contact : ""), mine: true });
+    try { await onAdd({ music: f.music === "own" ? "" : f.music, musicFile: f.musicFile, mute: f.mute, filter: f.filter, file: f.file, kind: f.kind, ...mk(Date.now(), f.url, f.cat, contact && !isPhone ? contact : creator, f.caption.trim(), 0, [], isPhone ? contact : ""), mine: true });
     setF(EMPTY);
     } catch (e) { setError("Upload failed: " + (e.code || e.message)); }
     setBusy(false);
@@ -232,7 +242,7 @@ function Upload({ onAdd, creator }) {
         <span className="block text-xs text-slate-400 mt-1 break-all">{f.file ? `${f.file.name} (${(f.file.size / 1048576).toFixed(1)} MB)` : `Up to ${MAX_MB} MB`}</span>
         <input type="file" accept="image/*,video/*,.mp4,.mov,.webm,.m4v,.3gp,.3g2,.mkv,.avi,.wmv,.flv,.mpg,.mpeg,.ts,.ogv,.heic,.heif" onChange={pick} className="sr-only" />
       </label>
-      {f.url && f.kind === "video" && <video key={f.url} src={f.url} controls playsInline onError={() => setError("This device can’t play this video format. MP4 works best.")} style={{ filter: f.filter }} className="w-full h-56 rounded-2xl bg-black" />}
+      {f.url && f.kind === "video" && <video key={f.url} src={f.url} controls playsInline muted={f.mute} onError={() => setError("This device can’t play this video format. MP4 works best.")} style={{ filter: f.filter }} className="w-full h-56 rounded-2xl bg-black" />}
       {f.url && f.kind === "image" && <img key={f.url} src={f.url} alt="Preview" onError={() => setError("This device can’t show this photo format. JPG or PNG works best.")} style={{ filter: f.filter }} className="w-full h-56 object-contain rounded-2xl bg-black" />}
       {f.url && (
         <div className="flex gap-2 overflow-x-auto">
@@ -241,6 +251,20 @@ function Upload({ onAdd, creator }) {
           ))}
         </div>
       )}
+      <div className="space-y-2">
+        <label className="block text-sm font-semibold">Sound
+          <select value={f.music} onChange={e => setF({ ...f, music: e.target.value, musicFile: null })} className={field}>
+            <option value="">No added music</option>
+            {Object.entries(TRACKS).map(([id, t]) => <option key={id} value={id}>{t[0]}</option>)}
+            <option value="own">My own audio file</option>
+          </select>
+        </label>
+        {TRACKS[f.music] && <audio key={f.music} src={trackUrl(f.music)} controls loop className="w-full" />}
+        {f.music === "own" && <input type="file" accept="audio/*" onChange={e => setF({ ...f, musicFile: e.target.files[0] || null })} className={field} />}
+        {f.kind === "video" && (
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.mute} onChange={e => setF({ ...f, mute: e.target.checked })} /> Turn off the video’s original sound</label>
+        )}
+      </div>
       <label className="block text-sm font-semibold">Caption and #hashtags (optional)
         <textarea rows="2" maxLength="140" value={f.caption} onChange={set("caption")} className={field} />
       </label>

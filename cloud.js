@@ -28,10 +28,9 @@ async function shrink(file) {
   } catch { return file; }
 }
 
-export async function publish(v, onProgress) {
-  const me = auth.currentUser, id = String(Date.now());
+async function send(file, onProgress) {
   const body = new FormData();
-  body.append("file", v.kind === "image" ? await shrink(v.file) : v.file);
+  body.append("file", file);
   body.append("upload_preset", "Vidvibe");
   const out = await new Promise((ok, no) => {
     const x = new XMLHttpRequest();
@@ -44,10 +43,17 @@ export async function publish(v, onProgress) {
     x.onerror = () => no(new Error("Network error"));
     x.send(body);
   });
+  return out;
+}
+
+export async function publish(v, onProgress) {
+  const me = auth.currentUser, id = String(Date.now());
+  const out = await send(v.kind === "image" ? await shrink(v.file) : v.file, onProgress);
+  const music = v.musicFile ? (await send(v.musicFile, () => {})).secure_url : v.music || "";
   // Ask Cloudinary for a phone-friendly format (MP4 H.264 or JPG).
   const format = v.kind === "image" ? "f_jpg,q_auto" : "f_mp4,vc_h264,q_auto";
   const src = out.secure_url.replace("/upload/", `/upload/${format}/`);
-  await setDoc(doc(db, "posts", id), { uid: me.uid, creator: me.displayName || "User", src, kind: v.kind, filter: v.filter || "none", cat: v.cat, caption: v.caption, phone: v.phone, likedBy: [], comments: [], created: Date.now() });
+  await setDoc(doc(db, "posts", id), { uid: me.uid, creator: me.displayName || "User", src, kind: v.kind, filter: v.filter || "none", music, mute: !!v.mute, cat: v.cat, caption: v.caption, phone: v.phone, likedBy: [], comments: [], created: Date.now() });
 }
 export const setLike = (id, on) => updateDoc(doc(db, "posts", id), { likedBy: (on ? arrayUnion : arrayRemove)(auth.currentUser.uid) }).catch(fail);
 export const addComment = (id, what) => updateDoc(doc(db, "posts", id), { comments: arrayUnion({ who: auth.currentUser.displayName || "User", what, at: Date.now() }) }).catch(fail);
