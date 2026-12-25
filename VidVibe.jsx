@@ -61,7 +61,13 @@ function Slide({ onTag, saved, onSave, following, onFollow, v, active, muted, se
 
   return (
     <section data-id={v.id} className="relative w-full h-full snap-start snap-always bg-black overflow-hidden">
-      {v.kind === "image" ? <img src={v.src} alt={v.caption} onClick={tap} className="w-full h-full object-contain" style={{ filter: v.filter }} /> : <video ref={ref} src={v.src} loop playsInline preload="metadata" onError={() => setFailed(true)} onClick={tap} onTimeUpdate={e => setProgress((e.target.currentTime / e.target.duration) * 100 || 0)} className="w-full h-full object-cover" style={{ filter: v.filter }} />}
+      {v.kind === "image" ? <img src={v.src} alt={v.caption} onClick={tap} className="w-full h-full object-contain" style={{ filter: v.filter }} /> : <video ref={ref} src={v.src} loop playsInline preload="metadata" onError={() => setFailed(true)} onClick={tap} onLoadedMetadata={e => { e.target.playbackRate = v.speed || 1; e.target.currentTime = v.start || 0; }} onPlay={e => { e.target.playbackRate = v.speed || 1; }} onTimeUpdate={e => {
+        const el = e.target, a = v.start || 0, b = v.end || el.duration;
+        if (v.end && el.currentTime >= b) el.currentTime = a;
+        if (el.currentTime < a - 0.5) el.currentTime = a;
+        setProgress(((el.currentTime - a) / (b - a)) * 100 || 0);
+      }} className="w-full h-full object-cover" style={{ filter: v.filter }} />}
+      {v.text && <p className="absolute top-1/4 inset-x-4 text-center text-2xl font-extrabold text-white drop-shadow-lg pointer-events-none break-words">{v.text}</p>}
       {v.music && <audio ref={audio} src={trackUrl(v.music)} loop preload="none" />}
       {failed && <div className="absolute inset-0 flex items-center justify-center bg-emerald-900 p-10 text-center">This video can’t play. Check your connection or try an MP4 file.</div>}
       {paused && !failed && <Play size={64} className="absolute top-1/2 left-1/2 -mt-8 -ml-8 pointer-events-none opacity-80" fill="white" />}
@@ -69,6 +75,12 @@ function Slide({ onTag, saved, onSave, following, onFollow, v, active, muted, se
       {burst && <Heart size={110} fill="currentColor" className="absolute top-1/2 left-1/2 -mt-14 -ml-14 text-red-500 animate-ping pointer-events-none" />}
       {v.kind !== "image" && <div className="absolute bottom-0 left-0 h-1 bg-amber-500 z-10" style={{ width: progress + "%" }} />}
       <div className="absolute right-2 bottom-4 z-10 flex flex-col gap-3 items-center">
+        <div className="relative mb-2">
+          <div className="w-12 h-12 rounded-full overflow-hidden border-2 border-white bg-emerald-800 flex items-center justify-center font-bold text-white shadow-lg">
+            {v.photo ? <img src={v.photo} alt={v.creator} referrerPolicy="no-referrer" className="w-full h-full object-cover" /> : v.creator.charAt(0)}
+          </div>
+          {v.uid && !v.mine && !following && <button aria-label={"Follow " + v.creator} onClick={onFollow} className="absolute -bottom-2 left-1/2 -ml-3 w-6 h-6 rounded-full bg-red-600 text-white text-lg font-bold leading-none flex items-center justify-center">+</button>}
+        </div>
         <Action label="Like" onClick={onLike} text={v.likes}><Heart color="#ff2d55" fill={v.liked ? "#ff2d55" : "none"} /></Action>
         <Action label="Comment" onClick={onComments} text={v.comments.length}><MessageCircle color="#ffffff" /></Action>
         <Action label="Save" onClick={onSave} text="Save"><Bookmark color="#ffd400" fill={saved ? "#ffd400" : "none"} /></Action>
@@ -77,7 +89,7 @@ function Slide({ onTag, saved, onSave, following, onFollow, v, active, muted, se
 
       <div className="absolute left-0 bottom-0 right-0 pr-20 p-4 pt-16 bg-gradient-to-t from-black to-transparent pointer-events-none drop-shadow-lg">
         <span className="inline-block px-2 py-1 mb-2 rounded bg-emerald-800 text-xs font-bold">{v.cat}</span>
-        <p className="font-bold">{v.creator}{v.uid && !v.mine && <button onClick={onFollow} className="pointer-events-auto ml-2 px-3 py-1 rounded-full border border-amber-500 text-xs text-amber-400">{following ? "Following" : "Follow"}</button>}</p>
+        <p className="font-bold">{v.creator}</p>
         <p className="text-sm leading-relaxed break-words">{v.caption.split(/(#[\p{L}\p{M}\p{N}_]+)/u).map((part, i) => i % 2 ? <button key={i} onClick={() => onTag(part)} className="pointer-events-auto font-bold text-amber-400">{part}</button> : part)}</p>
         {v.phone && <p className="text-xs text-amber-400 mt-1">{v.phone}</p>}
       </div>
@@ -197,7 +209,7 @@ function Feed({ query, setQuery, social, toggle, videos, filter, setFilter, upda
   );
 }
 
-const EMPTY = { music: "", musicFile: null, mute: false, filter: "none", file: null, url: "", caption: "", cat: "News", contact: "" };
+const EMPTY = { duration: 0, start: 0, end: 0, speed: 1, text: "", music: "", musicFile: null, mute: false, filter: "none", file: null, url: "", caption: "", cat: "News", contact: "" };
 const field = "w-full mt-2 rounded-2xl bg-slate-800 border border-slate-700 p-3 text-base focus:border-amber-500 focus:outline-none";
 const MAX_MB = 100;
 
@@ -216,7 +228,7 @@ function Upload({ onAdd, creator }) {
     const kind = image ? "image" : "video";
     if (file.size > MAX_MB * 1024 * 1024) return setError(`That file is over ${MAX_MB} MB. Choose a smaller one.`);
     setError("");
-    setF(p => ({ ...p, file, kind, url: URL.createObjectURL(file) }));
+    setF(p => ({ ...p, duration: 0, start: 0, end: 0, file, kind, url: URL.createObjectURL(file) }));
   };
 
   const [busy, setBusy] = useState(false);
@@ -227,7 +239,7 @@ function Upload({ onAdd, creator }) {
     const contact = f.cat === "Market" ? f.contact.trim() : "";
     const isPhone = /^\+?[\d\s-]{9,}$/.test(contact);
     setBusy(true); setError("");
-    try { await onAdd({ music: f.music === "own" ? "" : f.music, musicFile: f.musicFile, mute: f.mute, filter: f.filter, file: f.file, kind: f.kind, ...mk(Date.now(), f.url, f.cat, contact && !isPhone ? contact : creator, f.caption.trim(), 0, [], isPhone ? contact : ""), mine: true });
+    try { await onAdd({ start: f.start, end: f.end < f.duration ? f.end : 0, speed: f.speed, text: f.text.trim(), music: f.music === "own" ? "" : f.music, musicFile: f.musicFile, mute: f.mute, filter: f.filter, file: f.file, kind: f.kind, ...mk(Date.now(), f.url, f.cat, contact && !isPhone ? contact : creator, f.caption.trim(), 0, [], isPhone ? contact : ""), mine: true });
     setF(EMPTY);
     } catch (e) { setError("Upload failed: " + (e.code || e.message)); }
     setBusy(false);
@@ -242,13 +254,32 @@ function Upload({ onAdd, creator }) {
         <span className="block text-xs text-slate-400 mt-1 break-all">{f.file ? `${f.file.name} (${(f.file.size / 1048576).toFixed(1)} MB)` : `Up to ${MAX_MB} MB`}</span>
         <input type="file" accept="image/*,video/*,.mp4,.mov,.webm,.m4v,.3gp,.3g2,.mkv,.avi,.wmv,.flv,.mpg,.mpeg,.ts,.ogv,.heic,.heif" onChange={pick} className="sr-only" />
       </label>
-      {f.url && f.kind === "video" && <video key={f.url} src={f.url} controls playsInline muted={f.mute} onError={() => setError("This device can’t play this video format. MP4 works best.")} style={{ filter: f.filter }} className="w-full h-56 rounded-2xl bg-black" />}
+      {f.url && f.kind === "video" && <video key={f.url} src={f.url} controls playsInline muted={f.mute} onLoadedMetadata={e => { const t = e.target.duration; if (Number.isFinite(t)) setF(p => ({ ...p, duration: t, end: t })); e.target.playbackRate = f.speed; }} onPlay={e => { e.target.playbackRate = f.speed; if (e.target.currentTime < f.start || e.target.currentTime >= f.end) e.target.currentTime = f.start; }} onTimeUpdate={e => { if (f.end && e.target.currentTime >= f.end) e.target.pause(); }} onError={() => setError("This device can’t play this video format. MP4 works best.")} style={{ filter: f.filter }} className="w-full h-56 rounded-2xl bg-black" />}
       {f.url && f.kind === "image" && <img key={f.url} src={f.url} alt="Preview" onError={() => setError("This device can’t show this photo format. JPG or PNG works best.")} style={{ filter: f.filter }} className="w-full h-56 object-contain rounded-2xl bg-black" />}
       {f.url && (
         <div className="flex gap-2 overflow-x-auto">
-          {[["none", "Original"], ["grayscale(1)", "B&W"], ["sepia(0.6)", "Warm"], ["saturate(1.8)", "Vivid"], ["brightness(1.2)", "Bright"]].map(([css, label]) => (
+          {[["none", "Original"], ["grayscale(1)", "B&W"], ["sepia(0.6)", "Warm"], ["saturate(1.8)", "Vivid"], ["brightness(1.2)", "Bright"], ["hue-rotate(15deg) saturate(1.2)", "Cool"], ["sepia(0.4) contrast(1.2) saturate(0.8)", "Vintage"], ["contrast(1.4)", "Contrast"], ["contrast(1.15) saturate(1.35) brightness(0.95)", "Film"], ["brightness(1.15) contrast(0.85) saturate(1.2)", "Dreamy"], ["grayscale(1) contrast(1.4)", "Noir"]].map(([css, label]) => (
             <button key={label} onClick={() => setF({ ...f, filter: css })} className={`px-3 py-2 rounded-full text-sm ${f.filter === css ? "bg-amber-500 text-slate-900 font-bold" : "bg-slate-800"}`}>{label}</button>
           ))}
+        </div>
+      )}
+      {f.url && (
+        <div className="space-y-2 rounded-2xl bg-slate-800 p-3 text-sm">
+          <p className="font-bold">Editor</p>
+          {f.kind === "video" && f.duration > 1 && <>
+            <label className="block">Start: {f.start.toFixed(1)}s
+              <input type="range" min="0" max={f.duration} step="0.1" value={f.start} onChange={e => setF({ ...f, start: Math.max(0, Math.min(+e.target.value, f.end - 1)) })} className="w-full" />
+            </label>
+            <label className="block">End: {f.end.toFixed(1)}s
+              <input type="range" min="0" max={f.duration} step="0.1" value={f.end} onChange={e => setF({ ...f, end: Math.min(f.duration, Math.max(+e.target.value, f.start + 1)) })} className="w-full" />
+            </label>
+          </>}
+          {f.kind === "video" && <label className="block">Speed
+            <select value={f.speed} onChange={e => setF({ ...f, speed: +e.target.value })} className={field}>{[0.5, 1, 1.5, 2].map(x => <option key={x} value={x}>{x}x</option>)}</select>
+          </label>}
+          <label className="block">Text on screen
+            <input maxLength="60" value={f.text} onChange={set("text")} className={field} />
+          </label>
         </div>
       )}
       <div className="space-y-2">

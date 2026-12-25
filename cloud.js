@@ -9,7 +9,7 @@ const fail = e => alert("VidVibe: " + (e.code || e.message));
 export const login = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(fail);
 export const logout = () => signOut(auth);
 export const watchUser = cb => onAuthStateChanged(auth, u => {
-  if (u) setDoc(doc(db, "users", u.uid), { name: u.displayName || "User" }, { merge: true }).catch(fail);
+  if (u) setDoc(doc(db, "users", u.uid), { name: u.displayName || "User", photo: u.photoURL || "" }, { merge: true }).catch(fail);
   cb(u);
 });
 export const watchPosts = cb => onSnapshot(query(collection(db, "posts"), orderBy("created", "desc"), limit(50)), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), fail);
@@ -53,7 +53,7 @@ export async function publish(v, onProgress) {
   // Ask Cloudinary for a phone-friendly format (MP4 H.264 or JPG).
   const format = v.kind === "image" ? "f_jpg,q_auto" : "f_mp4,vc_h264,q_auto";
   const src = out.secure_url.replace("/upload/", `/upload/${format}/`);
-  await setDoc(doc(db, "posts", id), { uid: me.uid, creator: me.displayName || "User", src, kind: v.kind, filter: v.filter || "none", music, mute: !!v.mute, cat: v.cat, caption: v.caption, phone: v.phone, likedBy: [], comments: [], created: Date.now() });
+  await setDoc(doc(db, "posts", id), { uid: me.uid, creator: me.displayName || "User", src, kind: v.kind, filter: v.filter || "none", start: v.start || 0, end: v.end || 0, speed: v.speed || 1, text: v.text || "", photo: me.photoURL || "", music, mute: !!v.mute, cat: v.cat, caption: v.caption, phone: v.phone, likedBy: [], comments: [], created: Date.now() });
 }
 export const setLike = (id, on) => updateDoc(doc(db, "posts", id), { likedBy: (on ? arrayUnion : arrayRemove)(auth.currentUser.uid) }).catch(fail);
 export const addComment = (id, what) => updateDoc(doc(db, "posts", id), { comments: arrayUnion({ who: auth.currentUser.displayName || "User", what, at: Date.now() }) }).catch(fail);
