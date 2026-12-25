@@ -1,6 +1,6 @@
 import * as cloud from "./cloud.js";
 import { useState, useRef, useEffect } from "react";
-import { Home, PlusSquare, User, Heart, MessageCircle, Share2, Volume2, VolumeX, Play, X, Send, Bookmark, Search, Users } from "lucide-react";
+import { Home, PlusSquare, User, Heart, MessageCircle, Share2, Volume2, VolumeX, Play, X, Send, Bookmark, Search, Users, Inbox } from "lucide-react";
 
 const CATS = ["News", "Market", "Entertainment"];
 const mk = (id, src, cat, creator, caption, likes, comments, phone = "") => ({ id, src, cat, creator, caption, likes, phone, comments, liked: false, mine: false });
@@ -64,12 +64,12 @@ function Slide({ saved, onSave, following, onFollow, v, active, muted, setMuted,
       {failed && <div className="absolute inset-0 flex items-center justify-center bg-emerald-900 p-10 text-center">This video can’t play. Check your connection or try an MP4 file.</div>}
       {paused && !failed && <Play size={64} className="absolute top-1/2 left-1/2 -mt-8 -ml-8 pointer-events-none opacity-80" fill="white" />}
 
-      {burst && <Heart size={110} fill="currentColor" className="absolute top-1/2 left-1/2 -mt-14 -ml-14 text-amber-500 animate-ping pointer-events-none" />}
+      {burst && <Heart size={110} fill="currentColor" className="absolute top-1/2 left-1/2 -mt-14 -ml-14 text-red-500 animate-ping pointer-events-none" />}
       {v.kind !== "image" && <div className="absolute bottom-0 left-0 h-1 bg-amber-500 z-10" style={{ width: progress + "%" }} />}
       <div className="absolute right-2 bottom-4 z-10 flex flex-col gap-3 items-center">
-        <Action label="Like" onClick={onLike} text={v.likes}><Heart className={v.liked ? "text-amber-500" : ""} fill={v.liked ? "currentColor" : "none"} /></Action>
-        <Action label="Comment" onClick={onComments} text={v.comments.length}><MessageCircle /></Action>
-        <Action label="Save" onClick={onSave} text="Save"><Bookmark className={saved ? "text-amber-500" : ""} fill={saved ? "currentColor" : "none"} /></Action>
+        <Action label="Like" onClick={onLike} text={v.likes}><Heart color="#ff2d55" fill={v.liked ? "#ff2d55" : "none"} /></Action>
+        <Action label="Comment" onClick={onComments} text={v.comments.length}><MessageCircle color="#ffffff" /></Action>
+        <Action label="Save" onClick={onSave} text="Save"><Bookmark color="#ffd400" fill={saved ? "#ffd400" : "none"} /></Action>
         <Action label="Share" onClick={onShare} text="Share"><Share2 /></Action>
       </div>
 
@@ -83,13 +83,12 @@ function Slide({ saved, onSave, following, onFollow, v, active, muted, setMuted,
   );
 }
 
-function Feed({ social, toggle, videos, filter, setFilter, update, toast }) {
+function Feed({ query, setQuery, social, toggle, videos, filter, setFilter, update, toast }) {
   const box = useRef(null);
   const [activeId, setActiveId] = useState(null);
   const [muted, setMuted] = useState(true);
   const [openId, setOpenId] = useState(null);
   const [text, setText] = useState("");
-  const [query, setQuery] = useState(null);
   const q = (query || "").trim().toLowerCase();
   const list = videos.filter(v => filter === "All" || v.cat === filter);
   const open = videos.find(v => v.id === openId);
@@ -129,8 +128,6 @@ function Feed({ social, toggle, videos, filter, setFilter, update, toast }) {
         ))}
         {!list.length && <p className="pt-32 text-center text-slate-300">No videos here yet. Upload the first one!</p>}
       </div>
-
-      <button aria-label="Search" onClick={() => setQuery("")} className="absolute top-3 left-3 z-10 p-3 rounded-full glass"><Search size={20} /></button>
       {query !== null && (
         <div className="absolute inset-0 z-20 flex flex-col bg-slate-900 p-4">
           <div className="flex gap-2">
@@ -289,12 +286,13 @@ function Friends({ people, me, follows }) {
   );
 }
 
-function Live() {
+function Live({ onState }) {
   const ref = useRef(null);
   const stream = useRef(null);
   const alive = useRef(true);
   const [on, setOn] = useState(false);
   const [error, setError] = useState("");
+  useEffect(() => { onState(on); return () => onState(false); }, [on]);
   const stop = () => { stream.current?.getTracks().forEach(t => t.stop()); stream.current = null; setOn(false); };
   useEffect(() => { alive.current = true; return () => { alive.current = false; stream.current?.getTracks().forEach(t => t.stop()); }; }, []);
   const start = async () => {
@@ -316,6 +314,24 @@ function Live() {
   );
 }
 
+function InboxView({ me, posts, people }) {
+  if (!me) return <div className="h-full p-6 text-center"><button onClick={cloud.login} className="px-6 py-3 rounded-full bg-amber-500 text-slate-900 font-bold">Sign in to see your inbox</button></div>;
+  const nameOf = id => people.find(p => p.uid === id)?.name || "Someone";
+  const mine = posts.filter(p => p.uid === me.uid);
+  const items = [
+    ...people.filter(p => (p.following || []).includes(me.uid)).map(p => ["f" + p.uid, p.name, "started following you"]),
+    ...mine.flatMap(p => p.comments.filter(c => c.who !== me.displayName).map((c, i) => ["c" + p.id + i, c.who, "commented: " + c.what])),
+    ...mine.flatMap(p => p.likedBy.filter(id => id !== me.uid).map(id => ["l" + p.id + id, nameOf(id), "liked your post " + p.caption])),
+  ];
+  return (
+    <div className="h-full overflow-y-auto p-5">
+      <h2 className="text-2xl font-extrabold mb-3">Inbox</h2>
+      {items.map(([key, who, what]) => <p key={key} className="py-3 border-b border-slate-700 text-sm break-words"><b className="text-amber-400">{who}</b> {what}</p>)}
+      {!items.length && <p className="text-slate-400">New followers, likes and comments will appear here.</p>}
+    </div>
+  );
+}
+
 export default function VidVibe() {
   const [tab, setTab] = useState("home");
   const [videos, setVideos] = useState(SAMPLES);
@@ -329,6 +345,8 @@ export default function VidVibe() {
   });
   useEffect(() => { try { localStorage.setItem("vidvibe-social", JSON.stringify(social)); } catch {} }, [social]);
   const toggle = (key, x) => setSocial(o => ({ ...o, [key]: o[key].includes(x) ? o[key].filter(y => y !== x) : [...o[key], x] }));
+  const [query, setQuery] = useState(null);
+  const [isLive, setIsLive] = useState(false);
   const [me, setMe] = useState(null);
   const [posts, setPosts] = useState([]);
   const [people, setPeople] = useState([]);
@@ -353,20 +371,22 @@ export default function VidVibe() {
         <header className="flex items-center gap-2 px-4 py-3 bg-gradient-to-r from-emerald-900 via-slate-900 to-slate-900">
           <Logo />
           <h1 className="text-xl font-extrabold tracking-tight">VidVibe</h1>
-          <button onClick={() => setTab("live")} className="ml-auto px-3 py-1 rounded-full bg-red-600 text-xs font-extrabold">● LIVE</button>
+          <button aria-label="Search" onClick={() => { setTab("home"); setQuery(""); }} className="ml-auto p-2 rounded-full glass"><Search size={20} color="#fff" /></button>
+          <button onClick={() => setTab("live")} className={`px-3 py-1 rounded-full text-xs font-extrabold border ${isLive ? "bg-red-600 border-red-600 text-white" : "border-white text-white"}`}>● LIVE</button>
         </header>
         <main className="flex-1 min-h-0">
-          {tab === "home" && <Feed social={{ ...social, follows, me }} toggle={toggle} videos={feed} filter={filter} setFilter={setFilter} update={update} toast={toast} />}
+          {tab === "home" && <Feed query={query} setQuery={setQuery} social={{ ...social, follows, me }} toggle={toggle} videos={feed} filter={filter} setFilter={setFilter} update={update} toast={toast} />}
+          {tab === "inbox" && <InboxView me={me} posts={posts} people={people} />}
           {tab === "friends" && <Friends people={people} me={me} follows={follows} />}
-          {tab === "live" && <Live />}
+          {tab === "live" && <Live onState={setIsLive} />}
           {tab === "upload" && !me && <div className="p-6 text-center"><button onClick={cloud.login} className="px-6 py-3 rounded-full bg-amber-500 text-slate-900 font-bold">Sign in with Google to post</button></div>}
           {tab === "upload" && me && <Upload onAdd={add} creator={name.trim() || "Guest"} />}
           {tab === "profile" && <Profile social={{ ...social, follows: people.filter(p => follows.includes(p.uid)).map(p => p.name), me }} videos={feed} name={name} setName={setName} />}
         </main>
-        <nav className="grid grid-cols-4 mx-3 mb-2 rounded-3xl bg-slate-800 border border-slate-700 shadow-2xl">
-          {[["home", "Home", Home], ["friends", "Friends", Users], ["upload", "Upload", PlusSquare], ["profile", "Profile", User]].map(([key, label, Icon]) => (
+        <nav className="grid grid-cols-5 items-end mx-3 mb-2 rounded-3xl bg-slate-800 border border-slate-700 shadow-2xl">
+          {[["home", "Home", Home], ["friends", "Friends", Users], ["upload", "Upload", PlusSquare], ["inbox", "Inbox", Inbox], ["profile", "Profile", User]].map(([key, label, Icon]) => (
             <button key={key} onClick={() => setTab(key)} aria-current={tab === key ? "page" : undefined} className={`flex flex-col items-center py-2 text-xs font-bold ${tab === key ? "text-amber-500" : "text-slate-400"}`}>
-              <span className={`px-4 py-1 rounded-full ${tab === key ? "bg-emerald-800" : ""}`}><Icon size={22} /></span>{label}
+              {key === "upload" ? <span className="upload-btn"><Icon size={28} color="#fff" /></span> : <span className={`px-3 py-1 rounded-full ${tab === key ? "bg-emerald-800" : ""}`}><Icon size={22} /></span>}{label}
             </button>
           ))}
         </nav>
