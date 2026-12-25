@@ -19,7 +19,7 @@ const Logo = () => <img src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/
 function Action({ label, onClick, children, text }) {
   return (
     <button aria-label={label} onClick={onClick} className="flex flex-col items-center gap-1 text-xs font-semibold text-white drop-shadow-lg">
-      <span className="p-3 rounded-full bg-slate-900 bg-opacity-60 border border-white border-opacity-20 shadow-lg">{children}</span>{text}
+      <span className="p-3 rounded-full glass">{children}</span>{text}
     </button>
   );
 }
@@ -33,6 +33,7 @@ function Slide({ saved, onSave, following, onFollow, v, active, muted, setMuted,
   const timer = useRef(null);
   useEffect(() => () => clearTimeout(timer.current), []);
   const tap = () => {
+    if (silent.current) { silent.current = false; return; }
     if (timer.current) {
       clearTimeout(timer.current); timer.current = null;
       if (!v.liked) onLike();
@@ -41,23 +42,27 @@ function Slide({ saved, onSave, following, onFollow, v, active, muted, setMuted,
   };
 
   useEffect(() => { if (!active) setPaused(false); }, [active]);
+  const silent = useRef(false);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.muted = muted;
-    if (active && !paused) el.play().catch(() => setPaused(true));
-    else el.pause();
-  }, [active, paused, muted]);
+    if (!active || paused) return el.pause();
+    el.muted = false;
+    // Browsers may block sound until the first touch.
+    el.play().catch(() => {
+      silent.current = true; el.muted = true;
+      el.play().catch(() => setPaused(true));
+    });
+    const unmute = e => { el.muted = false; if (e.target !== el) silent.current = false; };
+    window.addEventListener("pointerdown", unmute);
+    return () => window.removeEventListener("pointerdown", unmute);
+  }, [active, paused]);
 
   return (
     <section data-id={v.id} className="relative w-full h-full snap-start snap-always bg-black overflow-hidden">
-      {v.kind === "image" ? <img src={v.src} alt={v.caption} onClick={tap} className="w-full h-full object-contain" /> : <video ref={ref} src={v.src} loop muted playsInline preload="metadata" onError={() => setFailed(true)} onClick={tap} onTimeUpdate={e => setProgress((e.target.currentTime / e.target.duration) * 100 || 0)} className="w-full h-full object-cover" />}
+      {v.kind === "image" ? <img src={v.src} alt={v.caption} onClick={tap} className="w-full h-full object-contain" /> : <video ref={ref} src={v.src} loop playsInline preload="metadata" onError={() => setFailed(true)} onClick={tap} onTimeUpdate={e => setProgress((e.target.currentTime / e.target.duration) * 100 || 0)} className="w-full h-full object-cover" />}
       {failed && <div className="absolute inset-0 flex items-center justify-center bg-emerald-900 p-10 text-center">This video can’t play. Check your connection or try an MP4 file.</div>}
       {paused && !failed && <Play size={64} className="absolute top-1/2 left-1/2 -mt-8 -ml-8 pointer-events-none opacity-80" fill="white" />}
-
-      {v.kind !== "image" && <button aria-label={muted ? "Unmute" : "Mute"} onClick={() => setMuted(!muted)} className="absolute top-3 right-3 p-2 rounded-full bg-black bg-opacity-50">
-        {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
-      </button>}
 
       {burst && <Heart size={110} fill="currentColor" className="absolute top-1/2 left-1/2 -mt-14 -ml-14 text-amber-500 animate-ping pointer-events-none" />}
       {v.kind !== "image" && <div className="absolute bottom-0 left-0 h-1 bg-amber-500 z-10" style={{ width: progress + "%" }} />}
@@ -125,7 +130,7 @@ function Feed({ social, toggle, videos, filter, setFilter, update, toast }) {
         {!list.length && <p className="pt-32 text-center text-slate-300">No videos here yet. Upload the first one!</p>}
       </div>
 
-      <button aria-label="Search" onClick={() => setQuery("")} className="absolute top-3 left-3 z-10 p-2 rounded-full bg-black bg-opacity-50"><Search size={20} /></button>
+      <button aria-label="Search" onClick={() => setQuery("")} className="absolute top-3 left-3 z-10 p-3 rounded-full glass"><Search size={20} /></button>
       {query !== null && (
         <div className="absolute inset-0 z-20 flex flex-col bg-slate-900 p-4">
           <div className="flex gap-2">
@@ -210,7 +215,7 @@ function Upload({ onAdd, creator }) {
         <span className="block text-xs text-slate-400 mt-1 break-all">{f.file ? `${f.file.name} (${(f.file.size / 1048576).toFixed(1)} MB)` : `Up to ${MAX_MB} MB`}</span>
         <input type="file" accept="image/*,video/*,.mp4,.mov,.webm,.m4v,.3gp,.3g2,.mkv,.avi,.wmv,.flv,.mpg,.mpeg,.ts,.ogv,.heic,.heif" onChange={pick} className="sr-only" />
       </label>
-      {f.url && f.kind === "video" && <video key={f.url} src={f.url} controls muted playsInline onError={() => setError("This device can’t play this video format. MP4 works best.")} className="w-full h-56 rounded-2xl bg-black" />}
+      {f.url && f.kind === "video" && <video key={f.url} src={f.url} controls playsInline onError={() => setError("This device can’t play this video format. MP4 works best.")} className="w-full h-56 rounded-2xl bg-black" />}
       {f.url && f.kind === "image" && <img key={f.url} src={f.url} alt="Preview" onError={() => setError("This device can’t show this photo format. JPG or PNG works best.")} className="w-full h-56 object-contain rounded-2xl bg-black" />}
       <label className="block text-sm font-semibold">Caption (optional)
         <textarea rows="2" maxLength="140" value={f.caption} onChange={set("caption")} className={field} />
