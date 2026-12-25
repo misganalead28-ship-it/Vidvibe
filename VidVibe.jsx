@@ -345,6 +345,13 @@ export default function VidVibe() {
   });
   useEffect(() => { try { localStorage.setItem("vidvibe-social", JSON.stringify(social)); } catch {} }, [social]);
   const toggle = (key, x) => setSocial(o => ({ ...o, [key]: o[key].includes(x) ? o[key].filter(y => y !== x) : [...o[key], x] }));
+  const [sending, setSending] = useState(null);
+  useEffect(() => {
+    if (sending === null) return;
+    const warn = e => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [sending === null]);
   const [query, setQuery] = useState(null);
   const [isLive, setIsLive] = useState(false);
   const [me, setMe] = useState(null);
@@ -363,7 +370,10 @@ export default function VidVibe() {
     if (next.liked !== v.liked) cloud.setLike(id, next.liked);
     if (next.comments.length > v.comments.length) cloud.addComment(id, next.comments.at(-1)[1]);
   };
-  const add = async v => { await cloud.publish(v); setFilter("All"); setTab("home"); toast("Posted!"); };
+  const add = v => {
+    setSending(0); setFilter("All"); setTab("home");
+    cloud.publish(v, setSending).then(() => toast("Posted!")).catch(e => alert("Upload failed: " + (e.code || e.message))).finally(() => setSending(null));
+  };
 
   return (
     <div lang="en" className="flex justify-center bg-black" style={{ height: "100dvh", minHeight: 560 }}>
@@ -371,22 +381,24 @@ export default function VidVibe() {
         <header className="flex items-center gap-2 px-4 py-3 bg-gradient-to-r from-emerald-900 via-slate-900 to-slate-900">
           <Logo />
           <h1 className="text-xl font-extrabold tracking-tight">VidVibe</h1>
-          <button aria-label="Search" onClick={() => { setTab("home"); setQuery(""); }} className="ml-auto p-2 rounded-full glass"><Search size={20} color="#fff" /></button>
-          <button onClick={() => setTab("live")} className={`px-3 py-1 rounded-full text-xs font-extrabold border ${isLive ? "bg-red-600 border-red-600 text-white" : "border-white text-white"}`}>● LIVE</button>
+          <button aria-label="Search" onClick={() => { setTab("home"); setQuery(""); }} className="ml-auto p-2 rounded-full glass"><Search size={20} /></button>
+          <button onClick={() => setTab("live")} className={`px-3 py-1 rounded-full text-xs font-extrabold border ${isLive ? "bg-red-600 border-red-600 text-white" : "bg-white border-slate-700"}`}>● LIVE</button>
         </header>
+        {sending !== null && <div role="status" className="relative bg-emerald-800 text-center text-xs font-bold py-1"><div className="absolute inset-y-0 left-0 bg-emerald-600" style={{ width: sending + "%" }} /><span className="relative">{sending < 100 ? `Uploading ${sending}%. Keep the app open.` : "Finishing..."}</span></div>}
         <main className="flex-1 min-h-0">
           {tab === "home" && <Feed query={query} setQuery={setQuery} social={{ ...social, follows, me }} toggle={toggle} videos={feed} filter={filter} setFilter={setFilter} update={update} toast={toast} />}
           {tab === "inbox" && <InboxView me={me} posts={posts} people={people} />}
           {tab === "friends" && <Friends people={people} me={me} follows={follows} />}
           {tab === "live" && <Live onState={setIsLive} />}
           {tab === "upload" && !me && <div className="p-6 text-center"><button onClick={cloud.login} className="px-6 py-3 rounded-full bg-amber-500 text-slate-900 font-bold">Sign in with Google to post</button></div>}
-          {tab === "upload" && me && <Upload onAdd={add} creator={name.trim() || "Guest"} />}
+          {tab === "upload" && me && sending !== null && <p className="p-6 text-center">Your post is still uploading.</p>}
+          {tab === "upload" && me && sending === null && <Upload onAdd={add} creator={name.trim() || "Guest"} />}
           {tab === "profile" && <Profile social={{ ...social, follows: people.filter(p => follows.includes(p.uid)).map(p => p.name), me }} videos={feed} name={name} setName={setName} />}
         </main>
         <nav className="grid grid-cols-5 items-end mx-3 mb-2 rounded-3xl bg-slate-800 border border-slate-700 shadow-2xl">
           {[["home", "Home", Home], ["friends", "Friends", Users], ["upload", "Upload", PlusSquare], ["inbox", "Inbox", Inbox], ["profile", "Profile", User]].map(([key, label, Icon]) => (
-            <button key={key} onClick={() => setTab(key)} aria-current={tab === key ? "page" : undefined} className={`flex flex-col items-center py-2 text-xs font-bold ${tab === key ? "text-amber-500" : "text-slate-400"}`}>
-              {key === "upload" ? <span className="upload-btn"><Icon size={28} color="#fff" /></span> : <span className={`px-3 py-1 rounded-full ${tab === key ? "bg-emerald-800" : ""}`}><Icon size={22} /></span>}{label}
+            <button key={key} aria-label={label} onClick={() => setTab(key)} aria-current={tab === key ? "page" : undefined} className={`flex flex-col items-center py-2 text-xs font-bold ${tab === key ? "text-amber-500" : "text-slate-400"}`}>
+              {key === "upload" ? <span className="upload-btn"><Icon size={22} color="#fff" /></span> : <span className={`px-3 py-1 rounded-full ${tab === key ? "bg-emerald-800" : ""}`}><Icon size={22} /></span>}{key !== "upload" && label}
             </button>
           ))}
         </nav>
