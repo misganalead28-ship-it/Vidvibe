@@ -66,3 +66,16 @@ export const saveProfile = data => setDoc(doc(db, "users", auth.currentUser.uid)
 export const uploadImage = async file => (await send(await shrink(file), () => {})).secure_url;
 export const watchMessages = (uid, cb) => onSnapshot(query(collection(db, "messages"), where("members", "array-contains", uid)), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.at - b.at)), fail);
 export const sendMessage = (to, text) => addDoc(collection(db, "messages"), { members: [auth.currentUser.uid, to], from: auth.currentUser.uid, text, at: Date.now() }).catch(fail);
+const list = snap => snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => b.created - a.created);
+export const watchListings = (cb, no) => onSnapshot(query(collection(db, "listings"), orderBy("created", "desc"), limit(100)), s => cb(list(s)), no);
+export const watchOrders = (uid, cb, no) => onSnapshot(query(collection(db, "orders"), where("members", "array-contains", uid)), s => cb(list(s)), no);
+export async function addListing({ file, type, title, price, area, phone, desc }) {
+  const me = auth.currentUser, photo = file ? await uploadImage(file) : "";
+  await addDoc(collection(db, "listings"), { uid: me.uid, sellerName: me.displayName || "Seller", type, title: title.trim(), price: +price, area: area.trim(), phone: phone.trim(), desc: desc.trim(), photo, created: Date.now() });
+}
+export const removeListing = id => deleteDoc(doc(db, "listings", id));
+export const placeOrder = (item, qty, address, phone) => {
+  const me = auth.currentUser;
+  return addDoc(collection(db, "orders"), { listingId: item.id, title: item.title, qty, total: item.price * qty, address, phone, buyer: me.uid, buyerName: me.displayName || "Buyer", seller: item.uid, members: [me.uid, item.uid], status: "new", created: Date.now() });
+};
+export const setOrderStatus = (id, status) => updateDoc(doc(db, "orders", id), { status });

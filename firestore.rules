@@ -26,5 +26,27 @@ service cloud.firestore {
         && request.resource.data.text is string
         && request.resource.data.text.size() <= 500;
     }
+    match /listings/{l} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.price > 0;
+      allow delete: if request.auth != null
+        && resource.data.uid == request.auth.uid;
+    }
+    match /orders/{o} {
+      allow read: if request.auth != null && request.auth.uid in resource.data.members;
+      allow create: if request.auth != null
+        && request.resource.data.buyer == request.auth.uid
+        && request.resource.data.members == [request.auth.uid, request.resource.data.seller]
+        && request.resource.data.status == 'new';
+      allow update: if request.auth != null
+        && request.auth.uid in resource.data.members
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && ((request.resource.data.status == 'cancelled' && resource.data.status in ['new', 'accepted'])
+          || (request.auth.uid == resource.data.seller
+            && ((resource.data.status == 'new' && request.resource.data.status == 'accepted')
+              || (resource.data.status == 'accepted' && request.resource.data.status == 'delivered'))));
+    }
   }
 }

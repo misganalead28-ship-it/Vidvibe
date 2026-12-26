@@ -1,3 +1,4 @@
+import Market from "./market.jsx";
 import { TRACKS, trackUrl } from "./music.js";
 import * as cloud from "./cloud.js";
 import { useState, useRef, useEffect } from "react";
@@ -114,7 +115,7 @@ function Slide({ near, onProfile, onTag, saved, onSave, following, onFollow, v, 
   );
 }
 
-function Feed({ mode, onProfile, query, setQuery, social, toggle, videos, filter, setFilter, update, toast }) {
+function Feed({ onChat, mode, onProfile, query, setQuery, social, toggle, videos, filter, setFilter, update, toast }) {
   const box = useRef(null);
   const [activeId, setActiveId] = useState(null);
   const [muted, setMuted] = useState(true);
@@ -168,23 +169,8 @@ function Feed({ mode, onProfile, query, setQuery, social, toggle, videos, filter
         {!list.length && <p className="pt-32 text-center text-slate-300">{mode === "following" ? "Follow people to see their posts here." : "No videos here yet. Upload the first one!"}</p>}
       </div>
       {mode === "shop" && (
-        <div className="absolute inset-0 overflow-y-auto bg-slate-900 p-3 pt-16">
-          <h2 className="text-xl font-extrabold mb-3">VidVibe Shop</h2>
-          <div className="grid grid-cols-2 gap-3">
-            {videos.filter(v => v.cat === "Market").map(v => (
-              <div key={v.id} className="rounded-2xl bg-slate-800 overflow-hidden">
-                {v.kind === "image" ? <img src={v.src} alt="" className="w-full h-40 object-cover" /> : <video src={v.src} controls playsInline preload="metadata" className="w-full h-40 object-cover bg-black" />}
-                <div className="p-2 text-sm"><p className="font-bold truncate">{v.creator}</p><p className="break-words">{v.caption}</p><p className="text-amber-400 select-all">{v.phone}</p></div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-      {mode !== "shop" && list.length > 1 && (
-        <div className="absolute left-2 top-1/2 -mt-12 z-10 flex flex-col gap-3">
-          {[["Previous post", -1, "▲"], ["Next post", 1, "▼"]].map(([label, step, icon]) => (
-            <button key={label} aria-label={label} onClick={() => box.current.scrollBy({ top: step * box.current.clientHeight, behavior: "smooth" })} className="w-9 h-9 rounded-full glass text-white text-xs">{icon}</button>
-          ))}
+        <div className="absolute inset-0 z-10 overflow-y-auto bg-slate-900 pt-14">
+          <Market me={social.me} onChat={onChat} videos={videos.filter(v => v.cat === "Market")} />
         </div>
       )}
       {query !== null && (
@@ -604,7 +590,7 @@ export default function VidVibe() {
   return (
     <div lang="en" className="flex justify-center bg-black" style={{ height: "100dvh", minHeight: 560 }}>
       <div className="relative flex flex-col w-full max-w-md h-full bg-slate-900 text-white">
-        <header className={`absolute top-0 inset-x-0 z-30 flex items-center gap-1 px-2 h-14 ${clear ? "clear" : ""}`}>
+        <header className={`absolute top-0 inset-x-0 z-30 flex items-center gap-1 px-2 h-14 ${clear ? "clear" : ""} ${clear && mode === "shop" ? "solid" : ""}`}>
           <Logo />
           {clear ? (
             <div className="flex-1 flex justify-center gap-1">
@@ -621,7 +607,7 @@ export default function VidVibe() {
           {me && chat ? <Chat uid={chat} me={me} people={people} messages={messages} onBack={() => setChat(null)} />
             : me && view ? <UserPage uid={view} me={me} people={people} posts={posts} onChat={() => setChat(view)} onBack={() => setView(null)} />
             : <>
-          {tab === "home" && <Feed mode={mode} onProfile={id => (me ? setView(id) : cloud.login())} query={query} setQuery={setQuery} social={{ ...social, follows, me }} toggle={toggle} videos={feed} filter={filter} setFilter={setFilter} update={update} toast={toast} />}
+          {tab === "home" && <Feed onChat={setChat} mode={mode} onProfile={id => (me ? setView(id) : cloud.login())} query={query} setQuery={setQuery} social={{ ...social, follows, me }} toggle={toggle} videos={feed} filter={filter} setFilter={setFilter} update={update} toast={toast} />}
           {tab === "inbox" && <InboxView messages={messages} onChat={setChat} me={me} posts={posts} people={people} />}
           {tab === "friends" && <Friends people={people} me={me} follows={follows} />}
           {tab === "live" && <Live onState={setIsLive} />}
