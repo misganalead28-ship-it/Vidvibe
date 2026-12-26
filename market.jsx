@@ -49,7 +49,7 @@ export default function Market({ me, onChat, videos }) {
   return (
     <div className="p-3 space-y-3">
       <div className="flex justify-between items-center">
-        <h2 className="text-xl font-extrabold">VidVibe ገበያ</h2>
+        <h2 className="text-lg font-extrabold leading-snug min-w-0">አለታ ወንዶ ኦንላይን ሃይፐር ማርኬት</h2>
         <button onClick={need(() => { setForm(form ? null : EMPTY); setOrder(null); setError(""); })} className={gold}>{form ? "ዝጋ" : "+ ለጥፍ"}</button>
       </div>
       {error && <p role="alert" className="text-sm text-amber-400">{error}</p>}
