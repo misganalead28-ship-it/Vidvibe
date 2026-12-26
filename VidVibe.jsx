@@ -169,7 +169,7 @@ function Feed({ onChat, mode, onProfile, query, setQuery, social, toggle, videos
         {!list.length && <p className="pt-32 text-center text-slate-300">{mode === "following" ? "Follow people to see their posts here." : "No videos here yet. Upload the first one!"}</p>}
       </div>
       {mode === "shop" && (
-        <div className="absolute inset-0 z-10 overflow-y-auto bg-slate-900 pt-14">
+        <div className="absolute inset-0 z-20 overflow-y-auto bg-slate-900 pt-14">
           <Market me={social.me} onChat={onChat} videos={videos.filter(v => v.cat === "Market")} />
         </div>
       )}
@@ -319,7 +319,7 @@ function Upload({ onAdd, creator }) {
         <textarea rows="2" maxLength="140" value={f.caption} onChange={set("caption")} className={field} />
       </label>
       <label className="flex items-center gap-2 text-sm font-semibold">
-        <input type="checkbox" checked={f.cat === "Market"} onChange={e => setF({ ...f, cat: e.target.checked ? "Market" : "News" })} /> Sell this in VidVibe Shop
+        <input type="checkbox" checked={f.cat === "Market"} onChange={e => setF({ ...f, cat: e.target.checked ? "Market" : "News" })} /> በገበያ ውስጥ ሽጥ (Sell)
       </label>
       {f.cat === "Market" && (
         <label className="block text-sm font-semibold">Phone number or business name (optional)
@@ -594,7 +594,7 @@ export default function VidVibe() {
           <Logo />
           {clear ? (
             <div className="flex-1 flex justify-center gap-1">
-              {[["following", "Following"], ["foryou", "For You"], ["shop", "Shop"]].map(([k, label]) => (
+              {[["following", "Following"], ["foryou", "For You"], ["shop", "ገበያ"]].map(([k, label]) => (
                 <button key={k} onClick={() => { setMode(k); setQuery(null); }} className={`px-2 py-1 whitespace-nowrap text-xs font-extrabold text-white drop-shadow-lg border-b-2 ${mode === k ? "border-amber-500" : "border-transparent opacity-70"}`}>{label}</button>
               ))}
             </div>
