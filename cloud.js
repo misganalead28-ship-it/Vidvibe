@@ -31,9 +31,13 @@ async function shrink(file) {
   } catch { return file; }
 }
 
-async function send(file, onProgress) {
+// Every upload gets its own ID, so Cloudinary can't hand back an older file with the same name.
+async function send(file, onProgress, folder, name = "photo") {
+  const safe = name.replace(/\.[^.]*$/, "").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 40);
+  const publicId = `${folder}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}_${safe}`;
   const body = new FormData();
-  body.append("file", file);
+  body.append("file", file, name);
+  body.append("public_id", publicId);
   body.append("upload_preset", "Vidvibe");
   const out = await new Promise((ok, no) => {
     const x = new XMLHttpRequest();
@@ -46,13 +50,14 @@ async function send(file, onProgress) {
     x.onerror = () => no(new Error("Network error"));
     x.send(body);
   });
+  if (out.existing) throw new Error("The server returned an older file. Check the upload preset.");
   return out;
 }
 
 export async function publish(v, onProgress) {
   const me = auth.currentUser, id = String(Date.now());
-  const out = await send(v.kind === "image" ? await shrink(v.file) : v.file, onProgress);
-  const music = v.musicFile ? (await send(v.musicFile, () => {})).secure_url : v.music || "";
+  const out = await send(v.kind === "image" ? await shrink(v.file) : v.file, onProgress, `posts/${me.uid}`, v.file.name);
+  const music = v.musicFile ? (await send(v.musicFile, () => {}, `music/${me.uid}`, v.musicFile.name)).secure_url : v.music || "";
   // Ask Cloudinary for a phone-friendly format (MP4 H.264 or JPG).
   const format = v.kind === "image" ? "f_jpg,q_auto" : "f_mp4,vc_h264,q_auto";
   const src = out.secure_url.replace("/upload/", `/upload/${format}/`);
@@ -63,19 +68,31 @@ export const addComment = (id, what) => updateDoc(doc(db, "posts", id), { commen
 export const setFollow = (uid, on) => setDoc(doc(db, "users", auth.currentUser.uid), { following: (on ? arrayUnion : arrayRemove)(uid) }, { merge: true }).catch(fail);
 export const removePost = v => deleteDoc(doc(db, "posts", v.id)).catch(fail);
 export const saveProfile = data => setDoc(doc(db, "users", auth.currentUser.uid), data, { merge: true });
-export const uploadImage = async file => (await send(await shrink(file), () => {})).secure_url;
+export const uploadImage = async (file, folder) => (await send(await shrink(file), () => {}, `${folder}/${auth.currentUser.uid}`, file.name)).secure_url;
 export const watchMessages = (uid, cb) => onSnapshot(query(collection(db, "messages"), where("members", "array-contains", uid)), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.at - b.at)), fail);
 export const sendMessage = (to, text) => addDoc(collection(db, "messages"), { members: [auth.currentUser.uid, to], from: auth.currentUser.uid, text, at: Date.now() }).catch(fail);
-const list = snap => snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => b.created - a.created);
-export const watchListings = (cb, no) => onSnapshot(query(collection(db, "listings"), orderBy("created", "desc"), limit(100)), s => cb(list(s)), no);
-export const watchOrders = (uid, cb, no) => onSnapshot(query(collection(db, "orders"), where("members", "array-contains", uid)), s => cb(list(s)), no);
-export async function addListing({ file, type, title, price, area, phone, desc }) {
-  const me = auth.currentUser, photo = file ? await uploadImage(file) : "";
-  await addDoc(collection(db, "listings"), { uid: me.uid, sellerName: me.displayName || "Seller", type, title: title.trim(), price: +price, area: area.trim(), phone: phone.trim(), desc: desc.trim(), photo, created: Date.now() });
+const list = snap => snap.docs.map(d => ({ id: d.id, ...d.data() }));
+const newest = rows => [...rows].sort((a, b) => b.created - a.created);
+export const isAdmin = async uid => (await getDoc(doc(db, "admins", uid))).exists();
+export function watchListings(uid, admin, cb, no) {
+  const col = collection(db, "listings");
+  if (admin) return onSnapshot(col, s => cb(newest(list(s))), no);
+  const parts = [[], []];
+  const sources = [query(col, where("status", "==", "approved"))];
+  if (uid) sources.push(query(col, where("uid", "==", uid)));
+  const stops = sources.map((src, i) => onSnapshot(src, s => { parts[i] = list(s); cb(newest(new Map(parts.flat().map(x => [x.id, x])).values())); }, no));
+  return () => stops.forEach(stop => stop());
 }
+export const watchOrders = (uid, admin, cb, no) => onSnapshot(admin ? collection(db, "orders") : query(collection(db, "orders"), where("members", "array-contains", uid)), s => cb(newest(list(s))), no);
+export async function addListing({ file, type, title, price, area, desc }) {
+  const me = auth.currentUser, photo = file ? await uploadImage(file, "listings") : "";
+  await addDoc(collection(db, "listings"), { uid: me.uid, sellerName: me.displayName || "User", type, title: title.trim(), price: +price, area: area.trim(), desc: desc.trim(), photo, status: "pending", created: Date.now() });
+}
+export const approveListing = id => updateDoc(doc(db, "listings", id), { status: "approved" });
 export const removeListing = id => deleteDoc(doc(db, "listings", id));
-export const placeOrder = (item, qty, address, phone) => {
-  const me = auth.currentUser;
-  return addDoc(collection(db, "orders"), { listingId: item.id, title: item.title, qty, total: item.price * qty, address, phone, buyer: me.uid, buyerName: me.displayName || "Buyer", seller: item.uid, members: [me.uid, item.uid], status: "new", created: Date.now() });
-};
-export const setOrderStatus = (id, status) => updateDoc(doc(db, "orders", id), { status });
+export function placeOrder(item, qty, address, phone, rate) {
+  const me = auth.currentUser, my = me.displayName || "User", selling = item.type === "buy";
+  const buyer = selling ? item.uid : me.uid, seller = selling ? me.uid : item.uid, total = item.price * qty;
+  return addDoc(collection(db, "orders"), { listingId: item.id, title: item.title, qty, total, fee: Math.round(total * rate * 100) / 100, feePaid: false, address, phone, buyer, seller, buyerName: selling ? item.sellerName : my, sellerName: selling ? my : item.sellerName, members: [buyer, seller], createdBy: me.uid, status: "new", created: Date.now() });
+}
+export const updateOrder = (id, data) => updateDoc(doc(db, "orders", id), data);

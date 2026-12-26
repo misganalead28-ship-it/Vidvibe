@@ -1,6 +1,20 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{d}/documents {
+    function isAdmin() {
+      return request.auth != null && exists(/databases/$(d)/documents/admins/$(request.auth.uid));
+    }
+    function validDeal(o) {
+      let l = get(/databases/$(d)/documents/listings/$(o.listingId)).data;
+      return l.status == 'approved' && l.uid != request.auth.uid
+        && o.createdBy == request.auth.uid && request.auth.uid in o.members
+        && o.members == [o.buyer, o.seller]
+        && ((l.type == 'sell' && o.seller == l.uid) || (l.type == 'buy' && o.buyer == l.uid))
+        && o.qty is int && o.qty > 0 && o.qty <= 100
+        && o.total == l.price * o.qty
+        && o.fee >= o.total * 0.05 - 0.01 && o.fee <= o.total * 0.05 + 0.01
+        && o.status == 'new' && o.feePaid == false;
+    }
     match /users/{u} {
       allow read: if request.auth != null;
       allow write: if request.auth.uid == u;
@@ -26,27 +40,31 @@ service cloud.firestore {
         && request.resource.data.text is string
         && request.resource.data.text.size() <= 500;
     }
+    match /admins/{a} {
+      allow read: if request.auth != null && request.auth.uid == a;
+    }
     match /listings/{l} {
-      allow read: if true;
+      allow read: if resource.data.status == 'approved'
+        || (request.auth != null && (resource.data.uid == request.auth.uid || isAdmin()));
       allow create: if request.auth != null
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.price > 0;
-      allow delete: if request.auth != null
-        && resource.data.uid == request.auth.uid;
+        && request.resource.data.price is int && request.resource.data.price > 0
+        && request.resource.data.type in ['sell', 'buy']
+        && request.resource.data.status == 'pending';
+      allow update: if isAdmin();
+      allow delete: if request.auth != null && (resource.data.uid == request.auth.uid || isAdmin());
     }
     match /orders/{o} {
-      allow read: if request.auth != null && request.auth.uid in resource.data.members;
-      allow create: if request.auth != null
-        && request.resource.data.buyer == request.auth.uid
-        && request.resource.data.members == [request.auth.uid, request.resource.data.seller]
-        && request.resource.data.status == 'new';
-      allow update: if request.auth != null
-        && request.auth.uid in resource.data.members
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
-        && ((request.resource.data.status == 'cancelled' && resource.data.status in ['new', 'accepted'])
-          || (request.auth.uid == resource.data.seller
-            && ((resource.data.status == 'new' && request.resource.data.status == 'accepted')
-              || (resource.data.status == 'accepted' && request.resource.data.status == 'delivered'))));
+      allow read: if request.auth != null && (request.auth.uid in resource.data.members || isAdmin());
+      allow create: if request.auth != null && validDeal(request.resource.data);
+      allow update: if request.auth != null && (
+        (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'feePaid']))
+        || (request.auth.uid in resource.data.members
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && ((request.resource.data.status == 'cancelled' && resource.data.status in ['new', 'accepted'])
+            || (resource.data.status == 'new' && request.resource.data.status == 'accepted' && request.auth.uid != resource.data.createdBy)
+            || (resource.data.status == 'accepted' && request.resource.data.status == 'delivered' && request.auth.uid == resource.data.seller)
+            || (resource.data.status == 'delivered' && request.resource.data.status == 'completed' && request.auth.uid == resource.data.buyer))));
     }
   }
 }
